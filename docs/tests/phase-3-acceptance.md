@@ -19,11 +19,14 @@ The first run found five problems; four are fixed (`docs/phase-3-design.md`, add
 those fixes, about 20 minutes in all.
 
 **Setup**
-- **Host:** as in section 1. The dev PC's staged host build is already the one with the fixes.
+- **Host:** as in section 1. The dev PC's staged host build is already the one with the fixes. Every run of
+  `Start-LanTestHost.ps1` starts a new host (its own state in the run folder), so each client pairs again.
 - **Windows laptop:** download the newest `client-qt-windows-x64` artifact (section 2, step 1). Unzip it **over** the
-  existing `Tessera Moonlight` folder and replace the files. Pairing and settings stay.
+  existing `Tessera Moonlight` folder and replace the files. The client's settings stay.
 - **Mac:** download the newest `client-qt-macos` artifact and replace `/Applications/Tessera Moonlight.app` with the
   new app. Run the two Terminal commands in section 3, step 3, again.
+- **Pairing:** if Moonlight shows the dev PC twice, or with a lock, delete the old entry (right-click it, then Delete
+  PC), click the PC and type the PIN into the host window.
 
 **R1. The Displays settings (both clients)**
 1. Open the settings and choose **All displays** under **Displays**.
