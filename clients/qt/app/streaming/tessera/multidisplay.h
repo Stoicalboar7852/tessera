@@ -111,14 +111,12 @@ private:
     bool keyboardFocusIsOurs() const;
     void updateWindowLevels();
     void checkMonitorsPresent();
-    void showStatus(const QString& text);
 
     static QString reasonText(int reason);
     static void requestQuit();
     static int extraSetup(int videoFormat, int width, int height, int frameRate, void* context, int drFlags);
     static void streamStatus(int stream, int state, int reason);
     static void setHdrMode(int stream, bool enabled);
-    static Uint32 clearStatusTimer(Uint32 interval, void* param);
 
     Session* m_Session;
     DisplayPlan m_Plan;
@@ -129,9 +127,6 @@ private:
     QString m_HostReason;
     bool m_EventsEnabled = false; // library callbacks may push SDL events (guarded by the instance lock)
     QVector<Uint32> m_ClosedWindowIds;
-    int m_StatusGeneration = 0;
-    SDL_TimerID m_StatusTimer = 0;
-    bool m_PendingStatus = false; // shown before stream 0's renderer existed
     bool m_WindowLevelsQueued = false; // macOS: an SDL_CODE_TESSERA_WINDOW_LEVELS event is queued
     Uint32 m_WindowLevelsTicks = 0;
     SDL_Window* m_LevelsFocus = nullptr; // macOS: the focused window when the levels were last updated

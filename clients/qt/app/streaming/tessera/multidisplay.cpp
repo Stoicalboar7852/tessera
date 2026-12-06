@@ -17,15 +17,13 @@
 
 // SDL_USEREVENT codes, apart from upstream's (0 and 100-105 in session.cpp)
 #define SDL_CODE_TESSERA_STREAM_STATUS 0x5410
-#define SDL_CODE_TESSERA_CLEAR_STATUS 0x5411
+// 0x5411 is statusoverlay.cpp's
 #define SDL_CODE_TESSERA_FLUSH_BARRIER 0x5412
 #define SDL_CODE_TESSERA_WINDOW_LEVELS 0x5413
 
 namespace tessera {
 
 namespace {
-
-constexpr Uint32 kStatusMs = 10000;
 
 // macOS: how often any event checks the windows' levels
 constexpr Uint32 kWindowLevelsMs = 100;
@@ -320,29 +318,23 @@ void MultiDisplay::createWindows(SDL_Surface* icon, bool fullScreen)
     updateWindowLevels();
 
     if (!m_HostSupportsMultiStream) {
-        showStatus(QObject::tr("%1 can't stream several displays (it isn't a Tessera host). Streaming %2 only.")
+        m_Session->m_TesseraStatus.show(QObject::tr("%1 can't stream several displays (it isn't a Tessera host). Streaming %2 only.")
                        .arg(m_Session->m_Computer->name, m_Plan.monitors.front().name));
     }
     else if (reasonFromToken(m_HostReason) == TESSERA_REASON_SHARED) {
         // The other client's displays keep their modes, so this client sees them scaled
-        showStatus(QObject::tr("Another client is streaming %1. Showing its %2 display(s), as they are; "
+        m_Session->m_TesseraStatus.show(QObject::tr("Another client is streaming %1. Showing its %2 display(s), as they are; "
                                "a later version will add this computer's own displays.")
                        .arg(m_Session->m_Computer->name).arg(streams));
     }
     else if (streams < m_Plan.displays.size()) {
-        showStatus(QObject::tr("Streaming %1 of %2 displays: %3.")
+        m_Session->m_TesseraStatus.show(QObject::tr("Streaming %1 of %2 displays: %3.")
                        .arg(streams).arg(m_Plan.displays.size()).arg(reasonText(reasonFromToken(m_HostReason))));
     }
 }
 
 bool MultiDisplay::handleEvent(SDL_Event& event)
 {
-    // A status shown before stream 0's renderer existed is drawn once it does
-    if (m_PendingStatus && m_Session->m_VideoDecoder != nullptr) {
-        m_PendingStatus = false;
-        m_Session->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayStatusUpdate);
-    }
-
 #ifdef Q_OS_DARWIN
     // SDL lowers a fullscreen window below the menu bar whenever it updates the mouse grab of a window without focus,
     // which upstream's handling of an earlier event may have done
@@ -385,16 +377,6 @@ bool MultiDisplay::handleEvent(SDL_Event& event)
             }
             return true;
         }
-
-        case SDL_CODE_TESSERA_CLEAR_STATUS:
-            if (static_cast<int>(reinterpret_cast<intptr_t>(event.user.data1)) == m_StatusGeneration) {
-                m_StatusTimer = 0;
-                m_PendingStatus = false;
-                if (m_Session->m_MouseEmulationRefCount == 0) {
-                    m_Session->getOverlayManager().setOverlayState(Overlay::OverlayStatusUpdate, false);
-                }
-            }
-            return true;
         }
         return false;
 
@@ -507,10 +489,7 @@ void MultiDisplay::destroyWindows()
         m_EventsEnabled = false;
     }
 
-    if (m_StatusTimer != 0) {
-        SDL_RemoveTimer(m_StatusTimer);
-        m_StatusTimer = 0;
-    }
+    m_Session->m_TesseraStatus.stop();
 
     // SDL's default again for later single-display sessions
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "0");
@@ -800,7 +779,7 @@ void MultiDisplay::closeStream(StreamWindow& w, int reason)
     }
 
     clearVideoStats(w.stream);
-    showStatus(QObject::tr("Display %1 stopped: %2.").arg(w.stream + 1).arg(reasonText(reason)));
+    m_Session->m_TesseraStatus.show(QObject::tr("Display %1 stopped: %2.").arg(w.stream + 1).arg(reasonText(reason)));
 }
 
 bool MultiDisplay::keyboardFocusIsOurs() const
@@ -865,27 +844,6 @@ void MultiDisplay::checkMonitorsPresent()
             return;
         }
     }
-}
-
-void MultiDisplay::showStatus(const QString& text)
-{
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Tessera: %s", qPrintable(text));
-
-    // The gamepad mouse mode message uses the same overlay and stays until that mode ends
-    if (m_Session->m_MouseEmulationRefCount > 0) {
-        return;
-    }
-
-    Overlay::OverlayManager& overlay = m_Session->getOverlayManager();
-    overlay.updateOverlayText(Overlay::OverlayStatusUpdate, text.toUtf8().constData());
-    overlay.setOverlayState(Overlay::OverlayStatusUpdate, true);
-    m_PendingStatus = m_Session->m_VideoDecoder == nullptr;
-
-    if (m_StatusTimer != 0) {
-        SDL_RemoveTimer(m_StatusTimer);
-    }
-    m_StatusGeneration++;
-    m_StatusTimer = SDL_AddTimer(kStatusMs, clearStatusTimer, reinterpret_cast<void*>(static_cast<intptr_t>(m_StatusGeneration)));
 }
 
 QString MultiDisplay::reasonText(int reason)
@@ -992,16 +950,6 @@ void MultiDisplay::setHdrMode(int stream, bool enabled)
         }
         SDL_UnlockMutex(streamWindow->decoderLock);
     }
-}
-
-Uint32 MultiDisplay::clearStatusTimer(Uint32, void* param)
-{
-    SDL_Event event = {};
-    event.type = SDL_USEREVENT;
-    event.user.code = SDL_CODE_TESSERA_CLEAR_STATUS;
-    event.user.data1 = param;
-    SDL_PushEvent(&event);
-    return 0;
 }
 
 }

@@ -11,6 +11,8 @@
 #include "audio/renderers/renderer.h"
 #include "video/overlaymanager.h"
 
+#include "tessera/statusoverlay.h" // [fork] Tessera
+
 namespace tessera { class MultiDisplay; } // [fork] Tessera
 
 class SupportedVideoFormatList : public QList<int>
@@ -99,6 +101,7 @@ class Session : public QObject
     friend class DeferredSessionCleanupTask;
     friend class AsyncConnectionStartThread;
     friend class tessera::MultiDisplay; // [fork] Tessera
+    friend class tessera::StatusOverlay; // [fork] Tessera
 
 public:
     explicit Session(NvComputer* computer, NvApp& app, StreamingPreferences *preferences = nullptr);
@@ -287,6 +290,8 @@ private:
     Overlay::OverlayManager m_OverlayManager;
 
     tessera::MultiDisplay* m_Tessera = nullptr; // [fork] Tessera: set for a multi-display session
+    tessera::StatusOverlay m_TesseraStatus{this}; // [fork] Tessera: messages over the stream
+    QStringList m_TesseraHostWarnings; // [fork] Tessera: Phase 4, from the launch reply (connection thread)
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;

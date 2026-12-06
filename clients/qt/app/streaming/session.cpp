@@ -1695,9 +1695,10 @@ bool Session::startConnectionAsync()
     if (m_Tessera != nullptr) {
         m_Tessera->readLaunchResponse(tesseraResponse);
     }
-    for (const QString& warning : tessera::hostControlWarnings(tesseraResponse)) {
+    // (Moonlight's launch warnings were shown before the launch, so these go over the stream once it runs)
+    m_TesseraHostWarnings = tessera::hostControlWarnings(tesseraResponse);
+    for (const QString& warning : std::as_const(m_TesseraHostWarnings)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Tessera: %s", qPrintable(warning));
-        emitLaunchWarning(warning);
     }
 
     QByteArray hostnameStr = m_Computer->activeAddress.address().toUtf8();
@@ -1991,6 +1992,10 @@ void Session::exec()
     if (m_Tessera != nullptr) {
         m_Tessera->createWindows(iconSurface, m_IsFullScreen);
     }
+    // [fork] Tessera: Phase 4, what the host didn't do about its monitors and input, below any message above
+    if (!m_TesseraHostWarnings.isEmpty()) {
+        m_TesseraStatus.show(m_TesseraHostWarnings.join(QLatin1Char('\n')), true);
+    }
 
     bool needsFirstEnterCapture = false;
     bool needsPostDecoderCreationCapture = false;
@@ -2079,7 +2084,10 @@ void Session::exec()
             continue;
         }
 #endif
-        // [fork] Tessera: events for the extra displays' windows and streams
+        // [fork] Tessera: messages over the stream, and events for the extra displays' windows and streams
+        if (m_TesseraStatus.handleEvent(event)) {
+            continue;
+        }
         if (m_Tessera != nullptr && m_Tessera->handleEvent(event)) {
             continue;
         }
@@ -2422,6 +2430,7 @@ DispatchDeferredCleanup:
     if (m_Tessera != nullptr) {
         m_Tessera->destroyWindows();
     }
+    m_TesseraStatus.stop();
 
     // Destroy the decoder, since this must be done on the main thread
     // NB: This must happen before LiStopConnection() for pull-based

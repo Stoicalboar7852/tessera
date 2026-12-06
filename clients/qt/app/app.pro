@@ -250,12 +250,14 @@ SOURCES += \
     streaming/tessera/inputrouting.cpp \
     streaming/tessera/monitors.cpp \
     streaming/tessera/multidisplay.cpp \
+    streaming/tessera/statusoverlay.cpp \
     streaming/tessera/videostats.cpp
 HEADERS += \
     streaming/tessera/displayplan.h \
     streaming/tessera/displayselection.h \
     streaming/tessera/monitors.h \
     streaming/tessera/multidisplay.h \
+    streaming/tessera/statusoverlay.h \
     streaming/tessera/videostats.h \
     streaming/tessera/windowlevel.h
 win32 {
