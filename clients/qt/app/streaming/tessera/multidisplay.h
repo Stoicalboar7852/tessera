@@ -134,6 +134,7 @@ private:
     bool m_PendingStatus = false; // shown before stream 0's renderer existed
     bool m_WindowLevelsQueued = false; // macOS: an SDL_CODE_TESSERA_WINDOW_LEVELS event is queued
     Uint32 m_WindowLevelsTicks = 0;
+    SDL_Window* m_LevelsFocus = nullptr; // macOS: the focused window when the levels were last updated
 };
 
 }

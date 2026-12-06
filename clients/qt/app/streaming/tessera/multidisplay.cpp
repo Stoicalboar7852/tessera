@@ -515,6 +515,11 @@ void MultiDisplay::destroyWindows()
     // SDL's default again for later single-display sessions
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "0");
 
+#ifdef Q_OS_DARWIN
+    uncoverMenuBars();
+    m_LevelsFocus = nullptr;
+#endif
+
     for (StreamWindow* streamWindow : std::as_const(m_Windows)) {
         SDL_LockMutex(streamWindow->decoderLock);
         delete streamWindow->decoder;
@@ -810,19 +815,25 @@ void MultiDisplay::updateWindowLevels()
 {
     m_WindowLevelsTicks = SDL_GetTicks();
 #ifdef Q_OS_DARWIN
-    // While one of the session's windows has the keyboard focus, all its fullscreen windows cover the menu bar;
-    // otherwise none does, so other apps show
+    // While one of the session's windows has the keyboard focus, all its fullscreen windows cover the menu bar and
+    // the Dock; otherwise none does, so other apps show
     SDL_Window* focus = SDL_GetKeyboardFocus();
     const bool active = focus != nullptr && ownsWindow(SDL_GetWindowID(focus));
-    const auto update = [active](SDL_Window* window) {
+    QVector<SDL_Window*> fullscreen;
+    const auto add = [&fullscreen](SDL_Window* window) {
         if (window != nullptr && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) {
-            setAboveMenuBar(window, active);
+            fullscreen.append(window);
         }
     };
-    update(m_Session->m_Window);
+    add(m_Session->m_Window);
     for (const StreamWindow* streamWindow : std::as_const(m_Windows)) {
-        update(streamWindow->window);
+        add(streamWindow->window);
     }
+
+    const bool focusMoved = focus != m_LevelsFocus;
+    m_LevelsFocus = focus;
+    coverMenuBars(fullscreen.constData(), static_cast<int>(fullscreen.size()), active && !fullscreen.isEmpty(),
+                  focusMoved);
 #endif
 }
 

@@ -279,5 +279,13 @@ GroupBox {
             font.pointSize: 9
             wrapMode: Text.Wrap
         }
+
+        Label {
+            width: parent.width
+            text: qsTr("Tessera client build %1").arg(TesseraDisplaySettings.build)
+            font.pointSize: 9
+            color: "#a0a0a0"
+            wrapMode: Text.Wrap
+        }
     }
 }

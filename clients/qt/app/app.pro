@@ -605,3 +605,10 @@ macx {
 
 VERSION = "$$cat(version.txt)"
 DEFINES += VERSION_STR=\\\"$$cat(version.txt)\\\"
+
+# [fork] Tessera: which build this is, for the log and the Displays settings (CI sets CI_VERSION and GITHUB_SHA)
+TESSERA_BUILD = $$(CI_VERSION)
+isEmpty(TESSERA_BUILD): TESSERA_BUILD = local
+TESSERA_COMMIT = $$(GITHUB_SHA)
+!isEmpty(TESSERA_COMMIT): TESSERA_BUILD = $${TESSERA_BUILD}+$$str_member($$TESSERA_COMMIT, 0, 6)
+DEFINES += TESSERA_BUILD_STR=\\\"$$TESSERA_BUILD\\\"

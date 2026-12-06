@@ -16,6 +16,11 @@
 #define SER_TESSERA_RESOLUTION "tessera/displayResolution"
 #define SER_TESSERA_MONITORS "tessera/monitors"
 
+// Set by app.pro from CI's environment
+#ifndef TESSERA_BUILD_STR
+#define TESSERA_BUILD_STR "local"
+#endif
+
 namespace tessera {
 
 namespace {
@@ -230,6 +235,7 @@ DisplayPlan planDisplays(const DisplaySettings& settings, const QVector<ClientMo
 
 void logPlan(const DisplayPlan& plan)
 {
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Tessera: client build %s", qPrintable(clientBuild()));
     for (int i = 0; i < plan.displays.size(); i++) {
         const TESSERA_DISPLAY& display = plan.displays[i];
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -238,6 +244,11 @@ void logPlan(const DisplayPlan& plan)
                     display.refreshNumerator, display.refreshDenominator, display.x, display.y, display.dpi,
                     display.bitrateKbps, display.hdr ? ", HDR" : "");
     }
+}
+
+QString clientBuild()
+{
+    return QStringLiteral(TESSERA_BUILD_STR);
 }
 
 int planBitrateKbps(const DisplayPlan& plan)
@@ -299,6 +310,11 @@ int DisplaySettingsModel::totalBitrateKbps() const
 int DisplaySettingsModel::maximumBitrateKbps() const
 {
     return m_Rules.maximumKbps;
+}
+
+QString DisplaySettingsModel::build() const
+{
+    return clientBuild();
 }
 
 const DisplaySettings& DisplaySettingsModel::settings() const

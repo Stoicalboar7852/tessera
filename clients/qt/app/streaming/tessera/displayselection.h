@@ -80,8 +80,11 @@ struct DisplayPlan {
 DisplayPlan planDisplays(const DisplaySettings& settings, const QVector<ClientMonitor>& monitors,
                          QPoint moonlightScreen, bool hdr, const BitrateRules& rules);
 
-// Writes the plan to the log
+// Writes the plan, and which client build this is, to the log
 void logPlan(const DisplayPlan& plan);
+
+// Which client build this is: CI's version and commit (app.pro), else "local"
+QString clientBuild();
 
 // The session's total video bitrate: the sum of the displays' bitrates
 int planBitrateKbps(const DisplayPlan& plan);
@@ -100,6 +103,8 @@ class DisplaySettingsModel : public QObject
     Q_PROPERTY(int streamCount READ streamCount NOTIFY monitorsChanged)
     Q_PROPERTY(int totalBitrateKbps READ totalBitrateKbps NOTIFY monitorsChanged)
     Q_PROPERTY(int maximumBitrateKbps READ maximumBitrateKbps NOTIFY monitorsChanged)
+    // Shown in the section, so testers can tell which build they run
+    Q_PROPERTY(QString build READ build CONSTANT)
 
 public:
     // `rules` is asked again whenever the monitors are listed or a setting changes
@@ -112,6 +117,7 @@ public:
     int streamCount() const;
     int totalBitrateKbps() const;
     int maximumBitrateKbps() const;
+    QString build() const;
 
     // Lists the monitors again. Each entry is a map:
     //   key, name, primary, hdr, chosen, streamed (it would stream with the current mode),

@@ -446,6 +446,8 @@ private slots:
         model.setMonitorList(monitors);
         QCOMPARE(changed.count(), 1);
         QVERIFY(!model.active());
+        // The tests are built without CI's build string
+        QCOMPARE(model.build(), QStringLiteral("local"));
 
         QVariantMap mac = entryFor(model, "mac");
         QCOMPARE(mac.value(QStringLiteral("sizeOptions")).toStringList(),
