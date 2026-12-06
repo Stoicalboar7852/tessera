@@ -119,6 +119,39 @@ TEST(Blanking, LayoutRefusesNoOutput) {
   EXPECT_FALSE(blanking::blanked_layout(wanted, {}));
 }
 
+TEST(Blanking, WatchNoticesMonitorsWindowsTurnedOn) {
+  // The session applied its two virtual displays (targets 101, 102) with the physical monitor (100) off
+  display::topology_t applied;
+  applied.paths = {make_path(1, 0), make_path(2, 1920)};
+
+  // As applied, or with Windows' own positions and new GDI names: held
+  EXPECT_EQ(blanking::check_blanked(applied, applied), blanking::watch_e::held);
+  display::topology_t moved = applied;
+  moved.paths[0].gdi_name = "\\\\.\\DISPLAY42";
+  moved.paths[1].position_x = 3840;
+  EXPECT_EQ(blanking::check_blanked(applied, moved), blanking::watch_e::held);
+
+  // Windows turned the physical monitor on again (its saved layout for these monitors): reblank
+  display::topology_t woken = applied;
+  woken.paths.push_back(make_path(0, -1920));
+  EXPECT_EQ(blanking::check_blanked(applied, woken), blanking::watch_e::reblank);
+
+  // The emergency hotkey or recover.exe restored the old layout: the virtual displays are inactive; released
+  display::topology_t restored;
+  restored.paths = {make_path(0, 0)};
+  EXPECT_EQ(blanking::check_blanked(applied, restored), blanking::watch_e::released);
+  // Also when only one of the session's displays went
+  display::topology_t partly = woken;
+  partly.paths.erase(partly.paths.begin() + 1);
+  EXPECT_EQ(blanking::check_blanked(applied, partly), blanking::watch_e::released);
+
+  // Same target number on another adapter is another display
+  display::topology_t other = applied;
+  other.paths.push_back(make_path(1, -1920));
+  other.paths.back().adapter_path = "other adapter";
+  EXPECT_EQ(blanking::check_blanked(applied, other), blanking::watch_e::reblank);
+}
+
 TEST(InputLock, LocalUser) {
   constexpr auto window = input_lock::default_local_user_window;
   EXPECT_TRUE(input_lock::local_user_active(std::chrono::milliseconds(4min), false, window));

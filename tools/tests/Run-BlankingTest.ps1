@@ -22,6 +22,8 @@
     blank        2 virtual displays, monitors off: the physical monitors are inactive during the session and the
                  topology is as before afterwards.
     no-blank     the same with --blank 0: the physical monitors stay active.
+    restart      two sessions with monitors off, the second started as soon as the first ends (the monitor still
+                 waking up): Windows turns it on again by itself, and the host must turn it off again.
     lock         --lock 1 with the mouse test: the reply says "on", the client's (injected) mouse still lands at each
                  stream's centre, and the host logs the lock and its end.
     lost         monitors off, then the client is killed: the monitors stay off for the 60 s grace period and come
@@ -48,7 +50,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $ProjectRoot) { $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 if (-not $OutDir) { $OutDir = Join-Path $ProjectRoot ('logs\blanking\' + (Get-Date -Format 'yyyyMMdd-HHmm')) }
 $Stage = Join-Path $env:ProgramData 'Tessera\blanking-test'
-$AllCases = 'local-user', 'blank', 'no-blank', 'lock', 'lost', 'host-kill', 'settings', 'silent', 'ordinary'
+$AllCases = 'local-user', 'blank', 'no-blank', 'restart', 'lock', 'lost', 'host-kill', 'settings', 'silent', 'ordinary'
 if (-not $Cases) { $Cases = $AllCases }
 $WebUser = 'tessera-test'
 $WebPass = [guid]::NewGuid().ToString('N')  # this run only; never written outside the run's host config
@@ -106,14 +108,18 @@ function Stop-Client($c, [int]$seconds) {
     if (-not $c.process.WaitForExit($seconds * 1000)) { $c.process.Kill(); Log '  client timed out' }
 }
 
-# The screens a few seconds into the session, saved with the topology for the record
+# The screens 10 s into the session (after the host had time to turn a monitor Windows woke off again), with an
+# early look at 4 s for the record, and the topology
 function Save-SessionScreens($c, [int]$virtualCount) {
     if ($virtualCount -gt 0) { $null = @(Wait-NewScreens $script:Physical $virtualCount 30 $c.process) }
     Start-Sleep -Seconds 4
+    $early = Split-Screens $script:Physical
+    Start-Sleep -Seconds 6
     $s = Split-Screens $script:Physical
-    $s | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $c.dir 'screens-during.json')
+    $s.early = $early
+    $s | ConvertTo-Json -Depth 3 | Set-Content -Encoding UTF8 (Join-Path $c.dir 'screens-during.json')
     Invoke-Tool (Join-Path $Stage 'topoctl.exe') @('show') (Join-Path $c.dir 'topology-during.txt') 1 | Out-Null
-    Log "  during: physical active $($s.physical.Count) of $($script:Physical.Count), others $($s.other.Count)"
+    Log "  during: physical active $($s.physical.Count) of $($script:Physical.Count), others $($s.other.Count) (at 4 s: $($early.physical.Count), $($early.other.Count))"
     return $s
 }
 
@@ -206,6 +212,19 @@ try {
         Add-Check 'no-blank: topology as before after the stream' $r.topology ''
     }
 
+    if ($Cases -contains 'restart') {
+        Log 'case restart (two sessions back to back)'
+        $since = (Get-Item $h.log).Length
+        $r1 = Invoke-SessionCase 'restart-1' @('--displays', $Two, '--blank', '1') 2 15
+        $r2 = Invoke-SessionCase 'restart-2' @('--displays', $Two, '--blank', '1') 2 25
+        $text = Read-HostLog $h $since
+        $text | Set-Content -Encoding UTF8 (Join-Path $r2.dir 'host-log-excerpt.txt')
+        $woke = ([regex]::Matches($text, 'Windows turned a monitor on by itself')).Count
+        Add-Check 'restart: monitors off in both sessions' ($r1.during.physical.Count -eq 0 -and $r2.during.physical.Count -eq 0) "first $($r1.during.physical.Count), second $($r2.during.physical.Count) (at 4 s: $($r2.during.early.physical.Count))"
+        Add-Check 'restart: topology as before' $r2.topology ''
+        $script:Checks += "INFO restart: Windows turned the monitor on by itself $woke time(s), and the host turned it off again"
+    }
+
     if ($Cases -contains 'lock') {
         Log 'case lock'
         $since = (Get-Item $h.log).Length
@@ -250,6 +269,9 @@ try {
         Add-Check 'lost: monitors still off 30 s after the connection was lost' ($mid.physical.Count -eq 0 -and $mid.other.Count -eq 2) "physical $($mid.physical.Count), virtual $($mid.other.Count)"
         Add-Check 'lost: monitors back after the grace period' ($back -ge 0 -and $after -ge $Grace) "back $after s after the kill"
         Add-Check 'lost: topology as before' (Test-Topology 'after-lost') ''
+        # The killed client left Desktop running; the next launch would be refused ("an app is already running")
+        Log "  closing the app: $(Invoke-WebApi POST '/api/apps/close' '')"
+        Start-Sleep -Seconds 2
     }
 
     if ($Cases -contains 'host-kill') {

@@ -103,4 +103,26 @@ namespace tessera::blanking {
     return result;
   }
 
+  watch_e check_blanked(const display::topology_t &applied, const display::topology_t &now) {
+    const auto same_target = [](const display::path_t &a, const display::path_t &b) {
+      return a.adapter_path == b.adapter_path && a.target_id == b.target_id;
+    };
+    const auto in = [&same_target](const display::topology_t &topology, const display::path_t &path) {
+      return std::ranges::any_of(topology.paths, [&](const display::path_t &p) {
+        return same_target(p, path);
+      });
+    };
+    if (!std::ranges::all_of(applied.paths, [&](const display::path_t &p) {
+          return in(now, p);
+        })) {
+      return watch_e::released;
+    }
+    if (std::ranges::any_of(now.paths, [&](const display::path_t &p) {
+          return !in(applied, p);
+        })) {
+      return watch_e::reblank;
+    }
+    return watch_e::held;
+  }
+
 }  // namespace tessera::blanking

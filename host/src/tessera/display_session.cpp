@@ -114,6 +114,8 @@ namespace tessera::host {
     std::optional<state::state_journal_t> journal;
     std::string journal_id;
     bool reverted = false;
+    display::topology_t applied;  ///< Phase 4: the layout applied (to turn the monitors off again).
+    int reblanks = 0;  ///< Phase 4: how often Windows turned a monitor on and the session turned it off again.
   };
 
   display_session_t::display_session_t():
@@ -278,6 +280,7 @@ namespace tessera::host {
       return applied_status.error();  // the destructor removes the displays and restores the topology
     }
     session->blanked_ = options.blank && session->blank_refusal_ == blanking::refusal_e::none;
+    impl.applied = applied;
     if (auto st = impl.journal->mark_applied(impl.journal_id, display::to_json(applied)); !st) {
       BOOST_LOG(warning) << "Multistream: journal: "sv << st.error().to_string();
     }
@@ -286,6 +289,43 @@ namespace tessera::host {
 
     std::this_thread::sleep_for(settle_time);
     return session;
+  }
+
+  bool display_session_t::keep_blanked() {
+    // More than this, and the monitor is waking up over and over: leave it on rather than flicker
+    constexpr int max_reblanks = 5;
+
+    auto &impl = *impl_;
+    if (!blanked_ || impl.reverted) {
+      return false;
+    }
+    auto now = display::capture();
+    if (!now) {
+      BOOST_LOG(warning) << "Multistream: can't read the display topology: "sv << now.error().to_string();
+      return true;
+    }
+    switch (blanking::check_blanked(impl.applied, *now)) {
+      case blanking::watch_e::held:
+        return true;
+      case blanking::watch_e::released:
+        BOOST_LOG(info) << "Multistream: the display layout was changed outside the host; the host's monitors stay as they are"sv;
+        blanked_ = false;
+        return false;
+      case blanking::watch_e::reblank:
+        break;
+    }
+    if (++impl.reblanks > max_reblanks) {
+      BOOST_LOG(warning) << "Multistream: Windows keeps turning the host's monitors on; leaving them on"sv;
+      blanked_ = false;
+      return false;
+    }
+    BOOST_LOG(info) << "Multistream: Windows turned a monitor on by itself; turning it off again ("sv << impl.reblanks << " of "sv << max_reblanks << ')';
+    display::restore_options_t options;
+    options.save_to_database = false;
+    if (auto st = display::apply(impl.applied, options); !st) {
+      BOOST_LOG(warning) << "Multistream: turning the monitor off again failed: "sv << st.error().to_string();
+    }
+    return true;
   }
 
   void display_session_t::revert() {

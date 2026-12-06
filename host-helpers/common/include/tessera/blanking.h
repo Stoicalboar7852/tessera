@@ -77,4 +77,19 @@ namespace tessera::blanking {
    */
   result_t<display::topology_t> blanked_layout(const display::topology_t &wanted, const std::vector<std::string> &keep);
 
+  /// What the layout says while the host's monitors should be off.
+  enum class watch_e {
+    held,  ///< Only the session's displays are active.
+    reblank,  ///< Windows turned another display on by itself (as it does for a monitor that wakes up late); every
+              ///< display of the session is still active.
+    released,  ///< A display of the session is no longer active: someone restored the layout on purpose (the
+               ///< emergency hotkey, recover.exe). Leave it.
+  };
+
+  /**
+   * @brief Compares the current layout with the blanked one the session applied.
+   * @details Displays are matched by adapter and target (GDI names may change).
+   */
+  watch_e check_blanked(const display::topology_t &applied, const display::topology_t &now);
+
 }  // namespace tessera::blanking

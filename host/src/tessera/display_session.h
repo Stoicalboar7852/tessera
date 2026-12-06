@@ -68,6 +68,15 @@ namespace tessera::host {
       return blank_refusal_;
     }
 
+    /**
+     * @brief Phase 4: while the host's monitors are off, turns them off again if Windows turned one on by itself.
+     * @details Windows re-applies its saved layout when a monitor wakes up late (for example a session that starts
+     *          right after another one ended). Called every few seconds by the host.
+     * @return False once there is nothing more to watch: not blanked, reverted, the layout changed on purpose
+     *         (the emergency hotkey, recover.exe), or Windows kept turning the monitors on.
+     */
+    bool keep_blanked();
+
   private:
     struct impl_t;
 

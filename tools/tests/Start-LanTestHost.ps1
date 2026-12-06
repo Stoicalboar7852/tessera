@@ -13,12 +13,18 @@
   At the end it stops the host, restores the displays (recover.exe), removes the driver and the firewall rules, and
   compares the topology with the saved one.
 
+.PARAMETER HostSettings
+  Host settings for this run, as name=value (sunshine.conf names), for example tessera_local_user_minutes=1.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File "D:\Remote streaming\src\tools\tests\Start-LanTestHost.ps1"   # elevated
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File "D:\Remote streaming\src\tools\tests\Start-LanTestHost.ps1" -HostSettings tessera_local_user_minutes=1
 #>
 param(
     [string]$ProjectRoot,
-    [string]$OutDir
+    [string]$OutDir,
+    [string[]]$HostSettings = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -102,7 +108,11 @@ try {
     Log "virtual display driver installed (exit $rc)"
     Add-FirewallRules
     Log "firewall rules added (group '$RuleGroup', local subnet only)"
-    $hostInstance = Start-HostInstance 'lan' (Join-Path $Stage 'host')
+    foreach ($setting in $HostSettings) {
+        if ($setting -notmatch '^[a-z_]+=[^\s"]+$') { throw "host setting '$setting' is not name=value" }
+    }
+    $hostInstance = Start-HostInstance 'lan' (Join-Path $Stage 'host') $HostSettings
+    if ($HostSettings.Count) { Log "host settings: $($HostSettings -join ', ')" }
 
     $addresses = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike 'vEthernet*' })
     Write-Host ''

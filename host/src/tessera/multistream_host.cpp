@@ -139,6 +139,26 @@ namespace tessera::host {
      * @param others_streaming A streaming session is running (rtsp_stream::session_count(), read before the lock).
      * @return The displays in stream order, or the reason there are none.
      */
+    /// Phase 4: how often a session with the host's monitors off checks that they stay off.
+    constexpr auto blank_watch_interval = 2s;
+
+    /**
+     * @brief Phase 4: checks every few seconds that the session's monitors stay off (display_session_t::keep_blanked),
+     *        for as long as the session is the active one.
+     */
+    void watch_blanking(std::weak_ptr<display_session_t> watched) {
+      task_pool.pushDelayed([watched]() {
+        std::lock_guard lock {display_session_mutex};
+        const auto session = watched.lock();
+        if (!session || session != active_display_session) {
+          return;
+        }
+        if (session->keep_blanked()) {
+          watch_blanking(watched);
+        }
+      }, blank_watch_interval);
+    }
+
     std::variant<host_displays_t, tessera_reason_e> virtual_displays(const rtsp_stream::launch_session_t &launch_session, const std::vector<multistream::client_display_t> &clients, bool others_streaming) {
       std::lock_guard lock {display_session_mutex};
       ++display_generation;  // A removal scheduled after a lost connection no longer applies
@@ -173,6 +193,9 @@ namespace tessera::host {
         return TESSERA_REASON_DISPLAY_FAILED;
       }
       active_display_session = std::move(session).value();
+      if (active_display_session->blanked()) {
+        watch_blanking(active_display_session);
+      }
       return host_displays_t {active_display_session->displays(), false, active_display_session->blanked(), active_display_session->blank_refusal()};
     }
 
