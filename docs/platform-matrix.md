@@ -25,3 +25,10 @@ Legend: ✅ planned (supported by design) · ⚠️ limited · ❌ not possible 
 | Several clients at once | One set of virtual displays: a second client shares the first one's displays, at their modes, until Phase 5 (F3) | ADR 0009 |
 | Input lock | Needs the client's input injected with `SendInput`; refused while libvirtualhid's virtual HID devices exist. Controllers, touch and pens aren't locked | ADR 0010 |
 | Host monitors off | The monitors' own speakers (HDMI/DisplayPort audio) go with them; some monitors show a banner before standby | `docs/phase-4-design.md` |
+| Ctrl+Alt+Del during a session | Windows shows that screen on its main display only, which in a multi-display session is the client's; at the PC the monitor turns grey | ADR 0010, `docs/phase-4-summary.md` |
+
+## Client limitations known so far
+
+| Platform | Limitation | Source |
+|---|---|---|
+| Windows 11 | Smart App Control blocks the unsigned CI build (`AntiHooking.dll`, error 0xc0e90002); signing not decided | `docs/STATUS.md` (Known issues) |
