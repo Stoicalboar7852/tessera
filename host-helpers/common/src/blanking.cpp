@@ -35,6 +35,8 @@ namespace tessera::blanking {
         return "virtual-hid";
       case refusal_e::failed:
         return "failed";
+      case refusal_e::joined:
+        return "joined";
       case refusal_e::none:
         break;
     }

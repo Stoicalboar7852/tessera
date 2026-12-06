@@ -81,6 +81,7 @@ TEST(Blanking, RefusalTokens) {
   EXPECT_EQ(blanking::refusal_token(blanking::refusal_e::no_output), "no-output");
   EXPECT_EQ(blanking::refusal_token(blanking::refusal_e::virtual_hid), "virtual-hid");
   EXPECT_EQ(blanking::refusal_token(blanking::refusal_e::failed), "failed");
+  EXPECT_EQ(blanking::refusal_token(blanking::refusal_e::joined), "joined");
   blanking::decision_t decision {true, blanking::refusal_e::no_output};
   EXPECT_EQ(decision.reply(), "no-output");
 }

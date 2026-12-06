@@ -11,9 +11,11 @@ endif()
 add_library(tessera_common STATIC
   src/blanking.cpp
   src/crypto.cpp
+  src/display_groups.cpp
   src/display_topology.cpp
   src/input_lock.cpp
   src/multistream.cpp
+  src/session_arbiter.cpp
   src/state_journal.cpp
   src/state_restore.cpp
   src/vdd_client.cpp

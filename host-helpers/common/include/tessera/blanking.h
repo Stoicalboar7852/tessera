@@ -34,6 +34,7 @@ namespace tessera::blanking {
     no_output,  ///< No monitor would stay active ("no-output").
     not_allowed,  ///< The host's setting is `never` ("not-allowed").
     virtual_hid,  ///< The host's input goes through virtual HID devices, which the lock can't tell apart ("virtual-hid").
+    joined,  ///< Phase 5: the client joined beside another client or the local user; only the primary may ("joined").
     failed,  ///< Windows refused the change ("failed").
   };
 
