@@ -984,6 +984,39 @@ Flickable {
                     ToolTip.text: qsTr("You must restart any game currently in progress for this setting to take effect")
                 }
 
+                // [fork] Tessera: Phase 4, the host's own monitors and input while streaming (Tessera hosts)
+                CheckBox {
+                    id: tesseraBlankHostCheck
+                    width: parent.width
+                    text: qsTr("Turn off host monitors while streaming")
+                    font.pointSize: 12
+                    checked: TesseraDisplaySettings.blankHostMonitors
+                    onCheckedChanged: {
+                        TesseraDisplaySettings.blankHostMonitors = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Tessera hosts only. The host's own monitors go to standby and come back as before when the stream ends. Not while someone is using the host PC.")
+                }
+
+                CheckBox {
+                    id: tesseraLockHostCheck
+                    width: parent.width
+                    text: qsTr("Lock host keyboard and mouse while streaming")
+                    font.pointSize: 12
+                    checked: TesseraDisplaySettings.lockHostInput
+                    onCheckedChanged: {
+                        TesseraDisplaySettings.lockHostInput = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Tessera hosts only. The host PC's own keyboard and mouse do nothing while you stream; Ctrl+Alt+Del and Ctrl+Alt+Shift+F12 still work there. Not while someone is using the host PC.")
+                }
+
                 CheckBox {
                     id: muteOnFocusLossCheck
                     width: parent.width

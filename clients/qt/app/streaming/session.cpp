@@ -1664,8 +1664,12 @@ bool Session::startConnectionAsync()
 
     QString rtspSessionUrl;
 
-    // [fork] Tessera: ask a Tessera host for one stream per chosen display
-    const QString tesseraArguments = m_Tessera != nullptr ? m_Tessera->prepareLaunch(m_Computer) : QString();
+    // [fork] Tessera: ask a Tessera host for one stream per chosen display, and (Phase 4) to turn its monitors off and
+    // lock its keyboard and mouse as the user chose
+    QString tesseraArguments = m_Tessera != nullptr ? m_Tessera->prepareLaunch(m_Computer) : QString();
+    if (!m_Computer->isNvidiaServerSoftware) {
+        tesseraArguments += tessera::hostControlArguments(tessera::DisplaySettings::load());
+    }
     QString tesseraResponse;
 
     try {
@@ -1687,9 +1691,13 @@ bool Session::startConnectionAsync()
         return false;
     }
 
-    // [fork] Tessera: how many streams the host accepted
+    // [fork] Tessera: how many streams the host accepted, and (Phase 4) what it didn't do about its monitors and input
     if (m_Tessera != nullptr) {
         m_Tessera->readLaunchResponse(tesseraResponse);
+    }
+    for (const QString& warning : tessera::hostControlWarnings(tesseraResponse)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Tessera: %s", qPrintable(warning));
+        emitLaunchWarning(warning);
     }
 
     QByteArray hostnameStr = m_Computer->activeAddress.address().toUtf8();

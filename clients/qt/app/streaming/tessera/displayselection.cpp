@@ -15,6 +15,8 @@
 #define SER_TESSERA_CHOSEN "tessera/chosenDisplays"
 #define SER_TESSERA_RESOLUTION "tessera/displayResolution"
 #define SER_TESSERA_MONITORS "tessera/monitors"
+#define SER_TESSERA_BLANK "tessera/blankHostMonitors"
+#define SER_TESSERA_LOCK "tessera/lockHostInput"
 
 // Set by app.pro from CI's environment
 #ifndef TESSERA_BUILD_STR
@@ -81,6 +83,8 @@ DisplaySettings DisplaySettings::load()
     const int mode = settings.value(SER_TESSERA_DISPLAYS, ThisDisplay).toInt();
     result.mode = mode == AllDisplays || mode == ChosenDisplays ? static_cast<Mode>(mode) : ThisDisplay;
     result.chosenKeys = settings.value(SER_TESSERA_CHOSEN).toStringList();
+    result.blankHostMonitors = settings.value(SER_TESSERA_BLANK, false).toBool();
+    result.lockHostInput = settings.value(SER_TESSERA_LOCK, false).toBool();
     result.defaultResolution = settings.value(SER_TESSERA_RESOLUTION, MonitorSettings::Native).toInt() ==
                                        MonitorSettings::DesktopSize
                                    ? MonitorSettings::DesktopSize
@@ -105,6 +109,8 @@ void DisplaySettings::save() const
     QSettings settings;
     settings.setValue(SER_TESSERA_DISPLAYS, static_cast<int>(mode));
     settings.setValue(SER_TESSERA_CHOSEN, chosenKeys);
+    settings.setValue(SER_TESSERA_BLANK, blankHostMonitors);
+    settings.setValue(SER_TESSERA_LOCK, lockHostInput);
     settings.setValue(SER_TESSERA_RESOLUTION, static_cast<int>(defaultResolution));
 
     settings.beginGroup(QStringLiteral(SER_TESSERA_MONITORS));
@@ -255,6 +261,55 @@ void logPlan(const DisplayPlan& plan)
     }
 }
 
+QString hostControlArguments(const DisplaySettings& settings)
+{
+    return QStringLiteral("&" TESSERA_LAUNCH_ARG_BLANK "=%1&" TESSERA_LAUNCH_ARG_LOCK "=%2")
+            .arg(settings.blankHostMonitors ? 1 : 0)
+            .arg(settings.lockHostInput ? 1 : 0);
+}
+
+QStringList hostControlWarnings(const QString& launchResponse)
+{
+    const auto element = [&launchResponse](const char* name) {
+        const QString open = QStringLiteral("<%1>").arg(QLatin1String(name));
+        const int start = launchResponse.indexOf(open);
+        if (start < 0) {
+            return QString();
+        }
+        const int end = launchResponse.indexOf(QLatin1Char('<'), start + open.size());
+        return end < 0 ? QString() : launchResponse.mid(start + open.size(), end - start - open.size()).trimmed();
+    };
+    const auto reason = [](const QString& token) {
+        if (token == QLatin1String("local-user")) {
+            return QObject::tr("someone used the PC in the last few minutes (lock it with Win+L to skip the wait)");
+        }
+        if (token == QLatin1String("not-allowed")) {
+            return QObject::tr("the host's settings don't allow it");
+        }
+        if (token == QLatin1String("no-output")) {
+            return QObject::tr("no monitor would stay on");
+        }
+        if (token == QLatin1String("virtual-hid")) {
+            return QObject::tr("the host's keyboard and mouse are virtual devices the lock can't tell apart");
+        }
+        if (token == QLatin1String("failed")) {
+            return QObject::tr("it didn't work on the host (its log says why)");
+        }
+        return QObject::tr("the host couldn't (%1)").arg(token);
+    };
+
+    QStringList warnings;
+    const QString blank = element(TESSERA_LAUNCH_BLANK);
+    if (!blank.isEmpty() && blank != QLatin1String("on") && blank != QLatin1String("off")) {
+        warnings.append(QObject::tr("The host's monitors stay on: %1.").arg(reason(blank)));
+    }
+    const QString lock = element(TESSERA_LAUNCH_LOCK);
+    if (!lock.isEmpty() && lock != QLatin1String("on") && lock != QLatin1String("off")) {
+        warnings.append(QObject::tr("The host's keyboard and mouse stay unlocked: %1.").arg(reason(lock)));
+    }
+    return warnings;
+}
+
 QString clientBuild()
 {
     return QStringLiteral(TESSERA_BUILD_STR);
@@ -324,6 +379,34 @@ int DisplaySettingsModel::maximumBitrateKbps() const
 QString DisplaySettingsModel::build() const
 {
     return clientBuild();
+}
+
+bool DisplaySettingsModel::blankHostMonitors() const
+{
+    return m_Settings.blankHostMonitors;
+}
+
+void DisplaySettingsModel::setBlankHostMonitors(bool blank)
+{
+    if (blank != m_Settings.blankHostMonitors) {
+        m_Settings.blankHostMonitors = blank;
+        m_Settings.save();
+        emit hostControlChanged();
+    }
+}
+
+bool DisplaySettingsModel::lockHostInput() const
+{
+    return m_Settings.lockHostInput;
+}
+
+void DisplaySettingsModel::setLockHostInput(bool lock)
+{
+    if (lock != m_Settings.lockHostInput) {
+        m_Settings.lockHostInput = lock;
+        m_Settings.save();
+        emit hostControlChanged();
+    }
 }
 
 const DisplaySettings& DisplaySettingsModel::settings() const

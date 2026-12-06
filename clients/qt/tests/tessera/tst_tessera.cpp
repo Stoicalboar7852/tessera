@@ -581,6 +581,61 @@ private slots:
         QSettings().clear();
     }
 
+    // Phase 4: the host's monitors and input
+    void hostControl()
+    {
+        QSettings().clear();
+        DisplaySettings settings = DisplaySettings::load();
+        QVERIFY(!settings.blankHostMonitors);
+        QVERIFY(!settings.lockHostInput);
+        QCOMPARE(hostControlArguments(settings), QStringLiteral("&tmsblank=0&tmslock=0"));
+
+        DisplaySettingsModel model([] { return testRules(); });
+        QSignalSpy changed(&model, &DisplaySettingsModel::hostControlChanged);
+        model.setBlankHostMonitors(true);
+        model.setBlankHostMonitors(true);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(model.blankHostMonitors());
+        QVERIFY(!model.lockHostInput());
+        settings = DisplaySettings::load();
+        QVERIFY(settings.blankHostMonitors);
+        QCOMPARE(hostControlArguments(settings), QStringLiteral("&tmsblank=1&tmslock=0"));
+        model.setLockHostInput(true);
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(hostControlArguments(DisplaySettings::load()), QStringLiteral("&tmsblank=1&tmslock=1"));
+        // The display choices keep them
+        model.setMode(DisplaySettings::AllDisplays);
+        QVERIFY(DisplaySettings::load().lockHostInput);
+
+        // The reply: nothing to say when the host did it, didn't need to, or doesn't know the arguments
+        QVERIFY(hostControlWarnings(QString()).isEmpty());
+        QVERIFY(hostControlWarnings(QStringLiteral("<root status_code=\"200\"><sessionUrl0>rtsp://x</sessionUrl0>"
+                                                   "<gamesession>1</gamesession></root>")).isEmpty());
+        QVERIFY(hostControlWarnings(QStringLiteral("<root><TesseraBlank>on</TesseraBlank>"
+                                                   "<TesseraLock>off</TesseraLock></root>")).isEmpty());
+
+        QStringList warnings = hostControlWarnings(QStringLiteral(
+                "<root><TesseraStreams>1</TesseraStreams><TesseraBlank>local-user</TesseraBlank>"
+                "<TesseraLock>virtual-hid</TesseraLock></root>"));
+        QCOMPARE(warnings.size(), 2);
+        QVERIFY(warnings[0].startsWith(QStringLiteral("The host's monitors stay on: someone used the PC")));
+        QVERIFY(warnings[1].startsWith(QStringLiteral("The host's keyboard and mouse stay unlocked: the host's keyboard")));
+
+        warnings = hostControlWarnings(QStringLiteral("<root><TesseraBlank>no-output</TesseraBlank>"
+                                                      "<TesseraLock>on</TesseraLock></root>"));
+        QCOMPARE(warnings, QStringList{QStringLiteral("The host's monitors stay on: no monitor would stay on.")});
+        warnings = hostControlWarnings(QStringLiteral("<root><TesseraLock>not-allowed</TesseraLock></root>"));
+        QCOMPARE(warnings,
+                 QStringList{QStringLiteral("The host's keyboard and mouse stay unlocked: the host's settings don't allow it.")});
+        warnings = hostControlWarnings(QStringLiteral("<root><TesseraBlank>failed</TesseraBlank></root>"));
+        QCOMPARE(warnings,
+                 QStringList{QStringLiteral("The host's monitors stay on: it didn't work on the host (its log says why).")});
+        // A token this client doesn't know
+        warnings = hostControlWarnings(QStringLiteral("<root><TesseraLock>busy</TesseraLock></root>"));
+        QCOMPARE(warnings, QStringList{QStringLiteral("The host's keyboard and mouse stay unlocked: the host couldn't (busy).")});
+        QSettings().clear();
+    }
+
     // The settings section loads without QML errors or warnings
     void settingsSectionLoads()
     {

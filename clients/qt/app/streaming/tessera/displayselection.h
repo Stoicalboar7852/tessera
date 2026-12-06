@@ -43,6 +43,11 @@ struct DisplaySettings {
     // of the first test builds)
     MonitorSettings::Resolution defaultResolution = MonitorSettings::Native;
 
+    // Phase 4 (docs/phase-4-design.md): ask the host to turn its own monitors off and to lock its own keyboard and
+    // mouse while streaming. Sent to every host but GeForce Experience, for one display as for several.
+    bool blankHostMonitors = false;
+    bool lockHostInput = false;
+
     MonitorSettings monitorSettings(const QString& key) const;
 
     static DisplaySettings load();
@@ -94,6 +99,13 @@ QString clientBuild();
 // The session's total video bitrate: the sum of the displays' bitrates
 int planBitrateKbps(const DisplayPlan& plan);
 
+// Phase 4: the launch arguments with the user's choices about the host's monitors and input ("&tmsblank=..&tmslock=..")
+QString hostControlArguments(const DisplaySettings& settings);
+
+// Phase 4: what the host didn't do of what was asked, from its launch reply (TesseraBlank, TesseraLock), as messages
+// for the user. Empty if it did everything, or if it doesn't know the arguments.
+QStringList hostControlWarnings(const QString& launchResponse);
+
 // The "Displays" settings section (gui/TesseraDisplays.qml), registered as the QML singleton TesseraDisplaySettings.
 // Changes are saved immediately.
 class DisplaySettingsModel : public QObject
@@ -110,6 +122,9 @@ class DisplaySettingsModel : public QObject
     Q_PROPERTY(int maximumBitrateKbps READ maximumBitrateKbps NOTIFY monitorsChanged)
     // Shown in the section, so testers can tell which build they run
     Q_PROPERTY(QString build READ build CONSTANT)
+    // Phase 4: the checkboxes next to "Mute host PC speakers while streaming"
+    Q_PROPERTY(bool blankHostMonitors READ blankHostMonitors WRITE setBlankHostMonitors NOTIFY hostControlChanged)
+    Q_PROPERTY(bool lockHostInput READ lockHostInput WRITE setLockHostInput NOTIFY hostControlChanged)
 
 public:
     // `rules` is asked again whenever the monitors are listed or a setting changes
@@ -123,6 +138,10 @@ public:
     int totalBitrateKbps() const;
     int maximumBitrateKbps() const;
     QString build() const;
+    bool blankHostMonitors() const;
+    void setBlankHostMonitors(bool blank);
+    bool lockHostInput() const;
+    void setLockHostInput(bool lock);
 
     // Lists the monitors again. Each entry is a map:
     //   key, name, primary, hdr, notch, chosen, streamed (it would stream with the current mode),
@@ -144,6 +163,7 @@ public:
 signals:
     void modeChanged();
     void monitorsChanged();
+    void hostControlChanged();
 
 private:
     struct SizeOption {
