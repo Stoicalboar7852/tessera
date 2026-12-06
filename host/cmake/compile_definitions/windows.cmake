@@ -115,4 +115,5 @@ list(PREPEND PLATFORM_LIBRARIES
         wsock32
         tessera_common  # [fork] Tessera
         wtsapi32  # [fork] Tessera: Phase 4, the console's lock state
+        bcrypt  # [fork] Tessera: OpenSSL 4's static libcrypto (BCryptGenRandom)
 )

@@ -30,5 +30,6 @@ add_executable(mstream-client
   src/session.cpp)
 # The libraries rather than OpenSSL::SSL: the imported target adds the compiler's own include directory as -isystem,
 # which breaks libstdc++'s #include_next with MinGW.
-target_link_libraries(mstream-client PRIVATE moonlight-common-c ${OPENSSL_SSL_LIBRARY} ${OPENSSL_CRYPTO_LIBRARY} nlohmann_json::nlohmann_json ws2_32 crypt32)
+target_link_libraries(mstream-client PRIVATE moonlight-common-c ${OPENSSL_SSL_LIBRARY} ${OPENSSL_CRYPTO_LIBRARY} nlohmann_json::nlohmann_json ws2_32 crypt32
+  bcrypt)  # OpenSSL 4's static libcrypto gets its random numbers from BCryptGenRandom
 tessera_apply_options(mstream-client)
