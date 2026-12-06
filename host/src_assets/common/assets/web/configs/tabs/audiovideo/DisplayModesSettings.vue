@@ -49,6 +49,35 @@ const config = ref(props.config)
               v-model="config.tessera_make_primary"
               default="true"
     ></Checkbox>
+
+    <!--tessera_blank_monitors (Phase 4)-->
+    <div class="mb-3">
+      <label for="tessera_blank_monitors" class="form-label">{{ $t("config.tessera_blank_monitors") }}</label>
+      <select id="tessera_blank_monitors" class="form-select" v-model="config.tessera_blank_monitors">
+        <option value="off">{{ $t("config.tessera_when_asked") }}</option>
+        <option value="on">{{ $t("config.tessera_always") }}</option>
+        <option value="never">{{ $t("config.tessera_never") }}</option>
+      </select>
+      <div class="form-text">{{ $t("config.tessera_blank_monitors_desc") }}</div>
+    </div>
+
+    <!--tessera_lock_input (Phase 4)-->
+    <div class="mb-3">
+      <label for="tessera_lock_input" class="form-label">{{ $t("config.tessera_lock_input") }}</label>
+      <select id="tessera_lock_input" class="form-select" v-model="config.tessera_lock_input">
+        <option value="off">{{ $t("config.tessera_when_asked") }}</option>
+        <option value="on">{{ $t("config.tessera_always") }}</option>
+        <option value="never">{{ $t("config.tessera_never") }}</option>
+      </select>
+      <div class="form-text">{{ $t("config.tessera_lock_input_desc") }}</div>
+    </div>
+
+    <!--tessera_local_user_minutes (Phase 4)-->
+    <div class="mb-3">
+      <label for="tessera_local_user_minutes" class="form-label">{{ $t("config.tessera_local_user_minutes") }}</label>
+      <input type="number" min="0" max="60" class="form-control" id="tessera_local_user_minutes" placeholder="5" v-model="config.tessera_local_user_minutes" />
+      <div class="form-text">{{ $t("config.tessera_local_user_minutes_desc") }}</div>
+    </div>
   </template>
 </template>
 

@@ -5,6 +5,7 @@
 // standard includes
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -16,7 +17,9 @@
 // local includes
 #include "client_permissions.h"
 #include "display_session.h"
+#include "local_input.h"
 #include "multistream_host.h"
+#include "src/display_device.h"
 #include "src/config.h"
 #include "src/globals.h"
 #include "src/logging.h"
@@ -63,6 +66,32 @@ namespace tessera::host {
     /// Bumped whenever the displays are reused, replaced or removed, so a scheduled removal knows it is stale.
     std::uint64_t display_generation = 0;  ///< Guarded by display_session_mutex.
 
+    /// Phase 4: an ordinary session turned the host's other monitors off through Sunshine's display configuration.
+    std::atomic_bool ordinary_blanking {false};
+    /// Bumped whenever streaming starts, so a scheduled restore of the monitors knows it is stale.
+    std::atomic<std::uint64_t> streaming_generation {0};
+
+    /// The host setting for a Phase 4 feature ("off" if unreadable).
+    blanking::setting_e host_setting(const std::string &value) {
+      return blanking::parse_setting(value).value_or(blanking::setting_e::off);
+    }
+
+    /**
+     * @brief Phase 4: the host's other monitors back after an ordinary session, if no session streams again.
+     * @param generation streaming_generation when the restore was decided.
+     * @param check_sessions Ask the RTSP server whether a session streams (not from the end of a stream, which may hold
+     *        its session list).
+     */
+    void restore_ordinary_monitors(std::uint64_t generation, bool check_sessions) {
+      if (generation != streaming_generation.load() || (check_sessions && rtsp_stream::session_count() > 0)) {
+        return;
+      }
+      if (ordinary_blanking.exchange(false)) {
+        BOOST_LOG(info) << "Tessera: turning the host's monitors back on"sv;
+        display_device::revert_configuration();
+      }
+    }
+
     bool same_displays(const std::vector<multistream::client_display_t> &a, const std::vector<multistream::client_display_t> &b) {
       return std::ranges::equal(a, b, [](const multistream::client_display_t &x, const multistream::client_display_t &y) {
         return x.key == y.key && x.width == y.width && x.height == y.height && modes::same_refresh(x.refresh, y.refresh) &&
@@ -100,6 +129,8 @@ namespace tessera::host {
     struct host_displays_t {
       std::vector<std::string> names;  ///< \\.\DISPLAYn
       bool shared = false;  ///< Another client's displays (TESSERA_REASON_SHARED).
+      bool blanked = false;  ///< Phase 4: the host's own monitors are off.
+      blanking::refusal_e blank_refusal = blanking::refusal_e::none;  ///< Phase 4: why they stayed on.
     };
 
     /**
@@ -115,10 +146,10 @@ namespace tessera::host {
       switch (multistream::choose_display_reuse(exist, exist && same_displays(active_display_session->clients(), clients), others_streaming)) {
         case multistream::display_reuse_e::reuse:
           BOOST_LOG(info) << "Multistream: reusing the virtual displays"sv;
-          return host_displays_t {active_display_session->displays(), false};
+          return host_displays_t {active_display_session->displays(), false, active_display_session->blanked(), active_display_session->blank_refusal()};
         case multistream::display_reuse_e::share:
           BOOST_LOG(info) << "Multistream: another client is streaming; sharing its "sv << active_display_session->displays().size() << " displays"sv;
-          return host_displays_t {active_display_session->displays(), true};
+          return host_displays_t {active_display_session->displays(), true, active_display_session->blanked(), active_display_session->blank_refusal()};
         case multistream::display_reuse_e::replace:
           revert_locked();
           break;
@@ -135,13 +166,14 @@ namespace tessera::host {
       options.client_cert = launch_session.client_cert;
       options.make_primary = config::tessera.make_primary;
       options.adapter_name = config::video.adapter_name;
+      options.blank = launch_session.tessera && launch_session.tessera->blank.active();
       auto session = display_session_t::create(clients, options);
       if (!session) {
         BOOST_LOG(error) << "Multistream: creating the virtual displays failed: "sv << session.error().to_string();
         return TESSERA_REASON_DISPLAY_FAILED;
       }
       active_display_session = std::move(session).value();
-      return host_displays_t {active_display_session->displays(), false};
+      return host_displays_t {active_display_session->displays(), false, active_display_session->blanked(), active_display_session->blank_refusal()};
     }
 
     /**
@@ -195,14 +227,36 @@ namespace tessera::host {
     tree.put("root."s + TESSERA_SERVERINFO_MAX_STREAMS, std::min<std::uint32_t>(host_max_streams(), static_cast<std::uint32_t>(video::tessera_encoder_sessions())));
   }
 
-  void plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays) {
+  void plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays, std::string_view blank, std::string_view lock) {
     launch_session.tessera.reset();
-    if (displays.empty()) {
+
+    // Phase 4: the client's choices, else the host's settings
+    const auto blank_choice = blanking::parse_flag(blank);
+    const auto lock_choice = blanking::parse_flag(lock);
+    const auto blank_setting = host_setting(config::tessera.blank_monitors);
+    const auto lock_setting = host_setting(config::tessera.lock_input);
+    const bool may_blank = blank_choice.value_or(blank_setting == blanking::setting_e::on);
+    const bool may_lock = lock_choice.value_or(lock_setting == blanking::setting_e::on);
+    if (displays.empty() && !may_blank && !may_lock && !blank_choice && !lock_choice) {
       return;
     }
 
     auto plan = std::make_shared<launch_plan_t>();
     launch_session.tessera = plan;
+    plan->display_list = !displays.empty();
+    plan->host_control = blank_choice.has_value() || lock_choice.has_value();
+    const bool local_user = (may_blank || may_lock) && local_input::local_user_active();
+    plan->blank = blanking::decide(blank_choice, blank_setting, local_user);
+    plan->lock = blanking::decide(lock_choice, lock_setting, local_user);
+    if (plan->lock.active() && local_input::virtual_hid_present()) {
+      plan->lock.refusal = blanking::refusal_e::virtual_hid;
+    }
+    if (plan->blank.wanted || plan->lock.wanted) {
+      BOOST_LOG(info) << "Tessera: host monitors off: "sv << plan->blank.reply() << ", host input locked: "sv << plan->lock.reply();
+    }
+    if (displays.empty()) {
+      return;
+    }
     const auto single = [&plan](tessera_reason_e reason) {
       plan->streams.clear();
       plan->reason = reason;
@@ -261,6 +315,14 @@ namespace tessera::host {
         return;
       }
       auto displays = std::get<host_displays_t>(std::move(displays_or_reason));
+      // Phase 4: the reply says how the displays are (a reused or shared set keeps its state)
+      if (plan->blank.active() || displays.blanked) {
+        plan->blank.wanted = true;
+        plan->blank.refusal = displays.blanked ? blanking::refusal_e::none : displays.blank_refusal;
+        if (!displays.blanked && plan->blank.refusal == blanking::refusal_e::none) {
+          plan->blank.wanted = false;  // reused displays made without it
+        }
+      }
       if (displays.shared) {
         decision = multistream::share_displays(decision, displays.names.size());
         if (decision.streams < 2) {
@@ -294,11 +356,24 @@ namespace tessera::host {
   }
 
   void revert_displays() {
+    ordinary_blanking.store(false);  // Sunshine reverts its own display configuration alongside
     std::lock_guard lock {display_session_mutex};
     revert_locked();
   }
 
   void release_displays(bool client_quit) {
+    // Phase 4: an ordinary session's blanking ends like virtual displays do: at once, or after the grace period
+    if (ordinary_blanking.load()) {
+      const auto generation = streaming_generation.load();
+      if (client_quit) {
+        restore_ordinary_monitors(generation, false);
+      } else {
+        task_pool.pushDelayed([generation]() {
+          restore_ordinary_monitors(generation, true);
+        }, lost_connection_grace);
+      }
+    }
+
     std::lock_guard lock {display_session_mutex};
     switch (multistream::choose_display_release(active_display_session != nullptr, client_quit)) {
       case multistream::display_release_e::keep:
@@ -326,10 +401,52 @@ namespace tessera::host {
     if (!plan) {
       return;
     }
+    if (plan->host_control) {
+      tree.put("root."s + TESSERA_LAUNCH_BLANK, std::string(plan->blank.reply()));
+      tree.put("root."s + TESSERA_LAUNCH_LOCK, std::string(plan->lock.reply()));
+    }
+    if (!plan->display_list) {
+      return;
+    }
     tree.put("root."s + TESSERA_LAUNCH_STREAMS, stream_count(launch_session));
     if (plan->reason != TESSERA_REASON_NONE) {
       tree.put("root."s + TESSERA_LAUNCH_REASON, std::string(multistream::reason_token(plan->reason)));
     }
+  }
+
+  const config::video_t &display_config_for(const config::video_t &configured, const rtsp_stream::launch_session_t &launch_session, config::video_t &storage) {
+    const auto *plan = plan_of(launch_session);
+    if (!plan || !plan->blank.active() || is_multistream(launch_session)) {
+      return configured;
+    }
+    using enum config::video_t::dd_t::config_option_e;
+    storage = configured;
+    if (configured.dd.configuration_option == disabled) {
+      // Only the monitors off: no resolution, refresh rate or HDR changes the host didn't ask for
+      storage.dd.resolution_option = config::video_t::dd_t::resolution_option_e::disabled;
+      storage.dd.refresh_rate_option = config::video_t::dd_t::refresh_rate_option_e::disabled;
+      storage.dd.hdr_option = config::video_t::dd_t::hdr_option_e::disabled;
+    }
+    storage.dd.configuration_option = ensure_only_display;
+    ordinary_blanking.store(true);
+    BOOST_LOG(info) << "Tessera: turning the host's other monitors off for this session"sv;
+    return storage;
+  }
+
+  bool locks_input(const rtsp_stream::launch_session_t &launch_session) {
+    const auto *plan = plan_of(launch_session);
+    return plan && plan->lock.active();
+  }
+
+  void streaming_started(bool lock_input) {
+    ++streaming_generation;
+    if (lock_input) {
+      local_input::set_locked(true);
+    }
+  }
+
+  void streaming_stopped() {
+    local_input::set_locked(false);
   }
 
   std::size_t stream_count(const rtsp_stream::launch_session_t &launch_session) {

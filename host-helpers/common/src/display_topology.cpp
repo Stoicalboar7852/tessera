@@ -435,7 +435,8 @@ namespace tessera::display {
 
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
     std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    constexpr UINT32 apply_flags = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_SAVE_TO_DATABASE | SDC_ALLOW_CHANGES;
+    const UINT32 apply_flags = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES |
+                               (options.save_to_database ? SDC_SAVE_TO_DATABASE : 0);
 
     // 1) exact timing, 2) Windows picks the timing for the saved resolution/refresh.
     status_t st;

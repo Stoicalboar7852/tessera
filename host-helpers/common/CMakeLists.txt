@@ -9,8 +9,10 @@ if(NOT TARGET nlohmann_json::nlohmann_json)
 endif()
 
 add_library(tessera_common STATIC
+  src/blanking.cpp
   src/crypto.cpp
   src/display_topology.cpp
+  src/input_lock.cpp
   src/multistream.cpp
   src/state_journal.cpp
   src/state_restore.cpp

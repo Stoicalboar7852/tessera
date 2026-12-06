@@ -414,6 +414,9 @@ namespace config {
     int max_streams = 4;  ///< Streams per session, stream 0 included (1 turns multistream off).
     std::string display_source = "virtual";  ///< "virtual": one virtual display per client monitor; "physical": the active displays.
     bool make_primary = true;  ///< Make the client's primary monitor the Windows primary for the session.
+    std::string blank_monitors = "off";  ///< Phase 4: the host's monitors off while streaming: "off" (when the client asks), "on" (also for clients that don't say), "never".
+    std::string lock_input = "off";  ///< Phase 4: the host's keyboard and mouse locked while streaming; values as blank_monitors.
+    int local_user_minutes = 5;  ///< Phase 4: physical input this recent means someone uses the PC, so neither happens (0: never).
   };
 
   extern video_t video;

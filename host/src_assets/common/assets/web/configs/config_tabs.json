@@ -63,7 +63,10 @@
       "minimum_fps_target": 0,
       "tessera_max_streams": 4,
       "tessera_display_source": "virtual",
-      "tessera_make_primary": "enabled"
+      "tessera_make_primary": "enabled",
+      "tessera_blank_monitors": "off",
+      "tessera_lock_input": "off",
+      "tessera_local_user_minutes": 5
     }
   },
   {

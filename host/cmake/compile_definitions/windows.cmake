@@ -114,4 +114,5 @@ list(PREPEND PLATFORM_LIBRARIES
         ws2_32
         wsock32
         tessera_common  # [fork] Tessera
+        wtsapi32  # [fork] Tessera: Phase 4, the console's lock state
 )

@@ -1618,6 +1618,82 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### tessera_blank_monitors
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: turn the host's own monitors off (standby) while a client streams; they come back as before
+            afterwards. `off`: only when the client asks (Tessera clients have a setting); `on`: also for clients that
+            don't say (stock Moonlight); `never`: not even when asked. Never while someone uses the PC
+            (`tessera_local_user_minutes`).
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            off
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_blank_monitors = on
+            @endcode</td>
+    </tr>
+</table>
+
+### tessera_lock_input
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: lock the host's own keyboard and mouse while a client streams; the client's input still works,
+            as do Ctrl+Alt+Del and the emergency hotkey Ctrl+Alt+Shift+F12. Values as `tessera_blank_monitors`. Game
+            controllers and touch aren't locked.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            off
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_lock_input = never
+            @endcode</td>
+    </tr>
+</table>
+
+### tessera_local_user_minutes
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: physical keyboard or mouse input this many minutes ago means someone uses the PC, so its
+            monitors stay on and its input stays unlocked. Locking the PC (Win+L) skips the wait. 0 turns the check
+            off.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            5
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_local_user_minutes = 10
+            @endcode</td>
+    </tr>
+</table>
+
 ## Network
 
 ### upnp

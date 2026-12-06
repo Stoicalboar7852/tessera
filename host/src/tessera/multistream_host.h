@@ -16,6 +16,7 @@
 #include <boost/property_tree/ptree.hpp>
 
 // local includes
+#include "tessera/blanking.h"
 #include "tessera/multistream.h"
 #include "tessera/protocol.h"
 
@@ -25,6 +26,10 @@ namespace rtsp_stream {
 
 namespace stream {
   struct config_t;
+}
+
+namespace config {
+  struct video_t;
 }
 
 namespace tessera::host {
@@ -45,6 +50,10 @@ namespace tessera::host {
     std::size_t requested = 0;  ///< Displays the client asked for.
     std::vector<stream_plan_t> streams;  ///< Two or more for a multistream session, otherwise empty.
     tessera_reason_e reason = TESSERA_REASON_NONE;  ///< Why the session got fewer streams than requested.
+    bool display_list = false;  ///< The client sent a display list; the reply carries TesseraStreams.
+    bool host_control = false;  ///< The client sent tmsblank or tmslock; the reply carries TesseraBlank and TesseraLock.
+    blanking::decision_t blank;  ///< Phase 4: the host's monitors off.
+    blanking::decision_t lock;  ///< Phase 4: the host's keyboard and mouse locked.
   };
 
   /// Adds the multistream capability to the /serverinfo reply.
@@ -53,8 +62,34 @@ namespace tessera::host {
   /**
    * @brief Reads the display list of a /launch or /resume request (`tmsv`, `tmsd`), decides how many streams the
    *        session gets and which display each captures. Requests without a display list stay ordinary sessions.
+   *        Also decides whether the host's monitors go off and its input is locked (`tmsblank`, `tmslock`, Phase 4).
+   * @param launch_session The session; gets the plan.
+   * @param version `tmsv`.
+   * @param displays `tmsd`.
+   * @param blank `tmsblank`.
+   * @param lock `tmslock`.
    */
-  void plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays);
+  void plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays, std::string_view blank, std::string_view lock);
+
+  /**
+   * @brief Phase 4: the display settings for an ordinary session (Sunshine's own display configuration). If the session
+   *        turns the host's monitors off, a copy in `storage` that keeps only the streamed display active; otherwise
+   *        `configured`.
+   * @param configured The host's video settings.
+   * @param launch_session The session.
+   * @param storage Holds the copy.
+   * @return The settings to use.
+   */
+  const config::video_t &display_config_for(const config::video_t &configured, const rtsp_stream::launch_session_t &launch_session, config::video_t &storage);
+
+  /// Phase 4: the session locks the host's keyboard and mouse while it streams.
+  bool locks_input(const rtsp_stream::launch_session_t &launch_session);
+
+  /// Phase 4: a session started streaming; locks the host's keyboard and mouse if it asked to.
+  void streaming_started(bool lock_input);
+
+  /// Phase 4: no session streams any more; ends the input lock at once.
+  void streaming_stopped();
 
   /// Removes the app's virtual displays and restores the host's topology (where Sunshine reverts its display setup).
   void revert_displays();
@@ -69,7 +104,8 @@ namespace tessera::host {
    */
   void release_displays(bool client_quit);
 
-  /// Adds TesseraStreams / TesseraReason to the launch or resume reply, if the request had a display list.
+  /// Adds TesseraStreams / TesseraReason to the launch or resume reply if the request had a display list, and
+  /// TesseraBlank / TesseraLock if it had tmsblank or tmslock.
   void add_launch_reply(const rtsp_stream::launch_session_t &launch_session, boost::property_tree::ptree &tree);
 
   /// Streams in the session: 1 for an ordinary session.

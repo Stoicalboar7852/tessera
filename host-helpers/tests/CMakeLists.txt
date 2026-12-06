@@ -1,6 +1,7 @@
 include(GoogleTest)
 
 add_executable(tessera_common_tests
+  blanking_test.cpp
   display_modes_test.cpp
   display_topology_test.cpp
   multistream_test.cpp

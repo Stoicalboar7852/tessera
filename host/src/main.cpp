@@ -46,6 +46,10 @@
 #include "upnp.h"
 #include "video.h"
 
+#ifdef _WIN32
+  #include "src/tessera/local_input.h"  // [fork] Tessera
+#endif
+
 using namespace std::literals;
 
 std::map<int, std::function<void()>> signal_handlers;  ///< Signal handlers.
@@ -442,6 +446,11 @@ int main(int argc, char *argv[]) {
   if (!platf_deinit_guard) {
     BOOST_LOG(error) << "Platform failed to initialize"sv;
   }
+
+#ifdef _WIN32
+  // [fork] Tessera: Phase 4, know when the PC's own keyboard and mouse were last used, before any client asks
+  tessera::host::local_input::start();
+#endif
 
   // Capture the pre-request state so access granted during this launch causes
   // one clean restart after every verifiable required permission is available.

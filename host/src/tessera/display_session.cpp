@@ -254,13 +254,35 @@ namespace tessera::host {
       }
     }
 
-    if (auto st = display::apply(wanted); !st) {
-      return st.error();  // the destructor removes the displays and restores the topology
+    // Phase 4: the host's own monitors off in the same change, and not remembered by Windows for these monitors
+    display::topology_t applied = wanted;
+    display::restore_options_t apply_options;
+    if (options.blank) {
+      if (auto blanked = blanking::blanked_layout(wanted, session->displays_)) {
+        applied = std::move(blanked).value();
+        apply_options.save_to_database = false;
+      } else {
+        BOOST_LOG(warning) << "Multistream: the host's monitors stay on: "sv << blanked.error().to_string();
+        session->blank_refusal_ = blanking::refusal_e::no_output;
+      }
     }
-    if (auto st = impl.journal->mark_applied(impl.journal_id, display::to_json(wanted)); !st) {
+    auto applied_status = display::apply(applied, apply_options);
+    if (!applied_status && !apply_options.save_to_database) {
+      BOOST_LOG(warning) << "Multistream: turning the host's monitors off failed, so they stay on: "sv << applied_status.error().to_string();
+      session->blank_refusal_ = blanking::refusal_e::failed;
+      applied = wanted;
+      apply_options = {};
+      applied_status = display::apply(applied, apply_options);
+    }
+    if (!applied_status) {
+      return applied_status.error();  // the destructor removes the displays and restores the topology
+    }
+    session->blanked_ = options.blank && session->blank_refusal_ == blanking::refusal_e::none;
+    if (auto st = impl.journal->mark_applied(impl.journal_id, display::to_json(applied)); !st) {
       BOOST_LOG(warning) << "Multistream: journal: "sv << st.error().to_string();
     }
-    BOOST_LOG(info) << "Multistream: virtual displays ready:\n"sv << display::describe(wanted);
+    BOOST_LOG(info) << "Multistream: virtual displays ready"sv << (session->blanked_ ? ", the host's monitors off"sv : ""sv) << ":\n"sv
+                    << display::describe(applied);
 
     std::this_thread::sleep_for(settle_time);
     return session;

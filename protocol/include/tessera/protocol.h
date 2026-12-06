@@ -49,10 +49,16 @@
 /* /launch and /resume query arguments (client -> host). */
 #define TESSERA_LAUNCH_ARG_VERSION "tmsv"
 #define TESSERA_LAUNCH_ARG_DISPLAYS "tmsd"
+/* Phase 4: "1" turns the host's monitors off / locks its keyboard and mouse while streaming, "0" doesn't. */
+#define TESSERA_LAUNCH_ARG_BLANK "tmsblank"
+#define TESSERA_LAUNCH_ARG_LOCK "tmslock"
 
 /* /launch and /resume reply elements (host -> client). */
 #define TESSERA_LAUNCH_STREAMS "TesseraStreams"
 #define TESSERA_LAUNCH_REASON "TesseraReason"
+/* Phase 4: "on", "off" or why not ("local-user", "no-output", "not-allowed", "virtual-hid", "failed"). */
+#define TESSERA_LAUNCH_BLANK "TesseraBlank"
+#define TESSERA_LAUNCH_LOCK "TesseraLock"
 
 /* RTSP. */
 #define TESSERA_SDP_STREAMS "x-tessera.streams"

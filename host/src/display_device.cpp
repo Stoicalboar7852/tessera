@@ -25,6 +25,7 @@
 
 // local includes
 #include "audio.h"
+#include "src/tessera/multistream_host.h"  // [fork] Tessera
 #include "platform/common.h"
 #include "rtsp.h"
 
@@ -1030,7 +1031,10 @@ namespace display_device {
     });
   }
 
-  std::variant<failed_to_parse_tag_t, configuration_disabled_tag_t, SingleDisplayConfiguration> parse_configuration(const config::video_t &video_config, const rtsp_stream::launch_session_t &session) {
+  std::variant<failed_to_parse_tag_t, configuration_disabled_tag_t, SingleDisplayConfiguration> parse_configuration(const config::video_t &configured_video, const rtsp_stream::launch_session_t &session) {
+    // [fork] Tessera: Phase 4, an ordinary session that turns the host's other monitors off keeps only its display active
+    config::video_t tessera_video;
+    const config::video_t &video_config = tessera::host::display_config_for(configured_video, session, tessera_video);
     const auto device_prep {parse_device_prep_option(video_config)};
     if (!device_prep) {
       return configuration_disabled_tag_t {};

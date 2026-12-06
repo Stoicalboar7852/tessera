@@ -99,6 +99,9 @@ namespace tessera::display {
 
   struct restore_options_t {
     bool restore_hdr = true;
+    /// Saves the layout in Windows' display database (SDC_SAVE_TO_DATABASE). Off for a layout Windows must not
+    /// remember for this set of monitors, such as one with the physical monitors switched off (Phase 4).
+    bool save_to_database = true;
   };
 
   /// Field-by-field differences between two topologies; empty means equal for restore purposes.

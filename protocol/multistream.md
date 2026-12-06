@@ -67,6 +67,34 @@ less than the list's length or the displays are shared, `TesseraReason` (a token
   stream (section 7). If the connection was lost, they are removed after 60 seconds unless a client streams again.
   They are also removed when the app exits or the session is cancelled.
 
+## 2a. The host's monitors and input (`/launch`, `/resume`; Phase 4)
+
+A client may add `tmsblank=<0|1>` (turn the host's own monitors off while streaming) and `tmslock=<0|1>` (lock the
+host's own keyboard and mouse while streaming), with or without a display list. A host that doesn't know them
+ignores them. For a client that sends neither, the host uses its settings `tessera_blank_monitors` and
+`tessera_lock_input` (`off`: only when asked; `on`: also for clients that don't say; `never`: not even when asked).
+
+**Reply:** when the request had `tmsblank` or `tmslock`, the launch/resume XML adds `TesseraBlank` and `TesseraLock`,
+each `on`, `off`, or why the host doesn't do what was asked:
+
+| Token | Meaning |
+|---|---|
+| `local-user` | Someone used the PC in the last `tessera_local_user_minutes` (5) while it was unlocked |
+| `no-output` | No monitor would stay active |
+| `not-allowed` | The host's setting is `never` |
+| `virtual-hid` | The host's keyboard and mouse are virtual HID devices, which the lock can't tell from real ones |
+| `failed` | Windows refused the change |
+
+**Host behaviour** (docs/phase-4-design.md, ADR 0010):
+- Blanking with virtual displays happens in the same display change that adds them: only the session's displays stay
+  active, and Windows doesn't save that layout. In an ordinary session the streamed monitor stays on and the others
+  go off (Sunshine's display configuration, "only this display"). The monitors come back with the displays (section 2
+  and section 7), and after a crash or reboot from the journal.
+- The lock drops physical keyboard and mouse input while a session streams; the client's input is injected and passes.
+  Ctrl+Alt+Del always works, and Ctrl+Alt+Shift+F12 ends the lock and reaches the emergency hotkey. The lock ends as
+  soon as no session streams.
+- A second client's choices change nothing while another client streams.
+
 ## 3. RTSP
 
 - **DESCRIBE:** the host adds `a=x-tessera.streams:<k>`.

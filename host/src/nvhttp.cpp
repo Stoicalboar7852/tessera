@@ -1420,7 +1420,7 @@ namespace nvhttp {
     auto launch_session = make_launch_session(host_audio, args);
 
     // [fork] Tessera: the client's display list, if any (protocol/multistream.md section 2)
-    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""));
+    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""));
 
     if (rtsp_stream::session_count() == 0) {
       // The display should be restored in case something fails as there are no other sessions.
@@ -1542,7 +1542,7 @@ namespace nvhttp {
     const auto launch_session = make_launch_session(host_audio, args);
 
     // [fork] Tessera: the client's display list, if any (protocol/multistream.md section 2)
-    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""));
+    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""));
 
     if (no_active_sessions) {
       // We want to prepare display only if there are no active sessions at

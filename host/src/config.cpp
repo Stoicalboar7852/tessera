@@ -1632,6 +1632,9 @@ namespace config {
     int_between_f(vars, "tessera_max_streams", tessera.max_streams, {1, 4});
     string_restricted_f(vars, "tessera_display_source", tessera.display_source, {"virtual"sv, "physical"sv});
     bool_f(vars, "tessera_make_primary", tessera.make_primary);
+    string_restricted_f(vars, "tessera_blank_monitors", tessera.blank_monitors, {"off"sv, "on"sv, "never"sv});
+    string_restricted_f(vars, "tessera_lock_input", tessera.lock_input, {"off"sv, "on"sv, "never"sv});
+    int_between_f(vars, "tessera_local_user_minutes", tessera.local_user_minutes, {0, 60});
 
     int_f(vars, "qp", video.qp);
     int_between_f(vars, "hevc_mode", video.hevc_mode, {0, 3});

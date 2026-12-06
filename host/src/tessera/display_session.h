@@ -10,6 +10,7 @@
 #include <vector>
 
 // local includes
+#include "tessera/blanking.h"
 #include "tessera/multistream.h"
 #include "tessera/result.h"
 
@@ -30,6 +31,7 @@ namespace tessera::host {
       std::string client_cert;  ///< PEM; with each monitor key it makes the monitor's stable ID.
       bool make_primary = true;  ///< Make stream 0's display the Windows primary.
       std::string adapter_name;  ///< GPU to render on (Sunshine's adapter_name); empty = the high-performance GPU.
+      bool blank = false;  ///< Phase 4: the host's own monitors off, in the same change (ADR 0006).
     };
 
     /**
@@ -56,6 +58,16 @@ namespace tessera::host {
     /// Removes the displays and restores the topology (also done by the destructor).
     void revert();
 
+    /// Phase 4: the host's own monitors are off.
+    bool blanked() const {
+      return blanked_;
+    }
+
+    /// Phase 4: why the monitors stayed on although `blank` was asked for.
+    blanking::refusal_e blank_refusal() const {
+      return blank_refusal_;
+    }
+
   private:
     struct impl_t;
 
@@ -64,6 +76,8 @@ namespace tessera::host {
     std::unique_ptr<impl_t> impl_;
     std::vector<std::string> displays_;
     std::vector<multistream::client_display_t> clients_;
+    bool blanked_ = false;  ///< Phase 4: the host's monitors are off.
+    blanking::refusal_e blank_refusal_ = blanking::refusal_e::none;  ///< Phase 4: why they stayed on.
   };
 
 }  // namespace tessera::host

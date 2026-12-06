@@ -613,6 +613,7 @@ namespace stream {
     std::atomic<session::state_e> state;  ///< Current lifecycle state observed by stream workers.
 
     std::atomic_bool tessera_client_quit {false};  ///< [fork] Tessera: the client's disconnect carried TESSERA_DISCONNECT_QUIT.
+    bool tessera_lock_input = false;  ///< [fork] Tessera: Phase 4, lock the host's keyboard and mouse while streaming.
   };
 
   /**
@@ -2433,6 +2434,7 @@ namespace stream {
 
       // If this is the last session, invoke the platform callbacks
       if (--running_sessions == 0) {
+        tessera::host::streaming_stopped();  // [fork] Tessera: Phase 4, the input lock ends at once
         bool revert_display_config {config::video.dd.config_revert_on_disconnect};
         if (proc::proc.running()) {
 #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
@@ -2503,6 +2505,7 @@ namespace stream {
       // If this is the first session, invoke the platform callbacks
       if (++running_sessions == 1) {
         platf::streaming_will_start();
+        tessera::host::streaming_started(session.tessera_lock_input);  // [fork] Tessera: Phase 4
 #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
         system_tray::update_tray_playing(proc::proc.get_last_run_app_name());
 #endif
@@ -2523,6 +2526,7 @@ namespace stream {
       session->launch_session_id = launch_session.id;
       session->client_cert = launch_session.client_cert;
       session->input_session_id = launch_session.client_cert.empty() ? launch_session.unique_id : launch_session.client_cert;
+      session->tessera_lock_input = tessera::host::locks_input(launch_session);  // [fork] Tessera: Phase 4
 
       session->config = config;
 
