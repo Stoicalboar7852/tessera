@@ -50,6 +50,9 @@ Game controllers, touchscreens and pens on the host are not locked.
 - The lock depends on the client's input being injected. A future change of the host's input path (a virtual HID
   driver) must keep that, or the lock stays refused with `virtual-hid`.
 - Someone at the PC can still press Ctrl+Alt+Del (lock screen, Task Manager, sign out) and the emergency hotkey.
+  Windows shows the Ctrl+Alt+Del screen on its main display only, and during a multi-display session that is the
+  client's (`tessera_make_primary`, Phase 2), so at the PC its monitor turns grey and the choices aren't visible;
+  Esc goes back. The client sees the screen when the host runs as the service. Found in part B on 2026-12-07.
 - Whether applications that read Raw Input or HID devices directly (some games) still see dropped events is
   untested. The lock is meant to stop interference with the desktop, not to be a security boundary.
 - While locked, the host's own Raw Input reader may not see physical input either. That only matters for the

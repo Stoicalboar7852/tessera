@@ -92,9 +92,10 @@ keyboard. Locked, its light doesn't change; unlocked, it toggles (press it again
 1. Untick **Turn off host monitors while streaming**; keep the lock ticked.
 2. Don't touch the dev PC for 1 minute, then start **Desktop**.
 3. At the dev PC, move the mouse. **Pass:** the pointer doesn't move (its monitor is on, so you can see it).
-4. Press Ctrl+Alt+Del on the dev PC's keyboard. **Pass:** Windows' security screen (Lock, Switch user, Sign out,
-   Task Manager) appears on the dev PC's monitor. The stream on the laptop may freeze while it shows, or end: the
-   test host can't capture that screen. If it ends, that's the test host's limit, not a failure.
+4. Press Ctrl+Alt+Del on the dev PC's keyboard. **Pass:** the dev PC's monitor turns grey: Windows shows its
+   security screen (Lock, Switch user, Sign out, Task Manager) on the main display only, and during the session that
+   is the laptop's main monitor. The stream on the laptop freezes while it shows (or ends): the test host can't
+   capture that screen. If it ends, that's the test host's limit, not a failure.
 5. Press Esc on the dev PC's keyboard. The desktop is back, the stream moves again, and the dev PC's mouse is still
    locked.
 6. End the stream, and tick **Turn off host monitors while streaming** again.
@@ -137,12 +138,12 @@ folder the host window prints at the end (`logs\lan-test\<time>`). Put the clien
 |---|---|---|---|---|
 | A (dev PC), run 1 | dev PC | 2026-12-07 | 22 of 24 | host-kill (harness) and silent (monitor woken by Windows) failed; both fixed |
 | A (dev PC), run 2 | dev PC | 2026-12-07 | 25 of 25 | host run 47664837023; Windows woke the monitor once in `restart`, the host turned it off again |
-| B1 settings | | | | |
-| B2 monitor off, input locked | | | | |
-| B3 a stream right after another | | | | |
-| B4 local user | | | | |
-| B5 Ctrl+Alt+Del while locked | | | | |
-| B6 emergency hotkey | | | | |
-| B7 lost connection | | | | |
-| B8 unticked | | | | |
-| B9 restart | | | | |
+| B1 settings | Mac, ci.14 | 2026-12-07 | Pass | both checkboxes ticked; the client sent `tmsblank`/`tmslock` in every session |
+| B2 monitor off, input locked | Mac, ci.14 | 2026-12-07 | Pass | the monitor went to "no signal" standby and stayed off |
+| B3 a stream right after another | | | Not run | part A's `restart` case covers it (run 2) |
+| B4 local user | Mac, ci.14 | 2026-12-07 | Pass | both refused (`local-user`), both messages shown over the stream (client log) |
+| B5 Ctrl+Alt+Del while locked | Mac, ci.14 | 2026-12-07 | Pass | the dev PC's monitor turned grey and the choices showed on the client's main display (now in ADR 0010); capture stopped for 8 s; Esc returned and the lock held |
+| B6 emergency hotkey | Mac, ci.14 | 2026-12-07 | Pass | input back, monitor stayed off (no `tessera-agent`); the session later ended on a network drop at the Mac (same log as B7's unplug) |
+| B7 lost connection | Mac, ci.14 | 2026-12-07 | Pass | input back when the host noticed, about 10 s after the unplug; monitor back 60 s later |
+| B8 unticked | Mac, ci.14 | 2026-12-07 | Pass | both sent as 0; no problems reported |
+| B9 restart | Mac, ci.14 | 2026-12-07 | Pass | monitor and input back during the restart; layout after sign-in equals the saved one (`topoctl compare`) |

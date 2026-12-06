@@ -62,7 +62,8 @@ host dies.
    which hooks can't tell from real ones; while locked, the host then switches its keyboard and mouse to the
    `SendInput` path (libvirtualhid's fallback), and if it can't, it refuses the lock and says so. Safety:
    - Ctrl+Alt+Del always works (Windows doesn't let anyone block it), so the lock screen and Task Manager stay
-     reachable.
+     reachable. Windows shows that screen on its main display, which during a multi-display session is the
+     client's: at the PC the monitor only turns grey (Esc goes back). Found in part B, 2026-12-07; see ADR 0010.
    - The hook lets Ctrl+Alt+Shift+F12 through: the emergency hotkey also ends the lock and restores the monitors.
    - The hooks belong to the host process: if it dies, input is back at once.
    - The lock ends as soon as no client is streaming (unlike the displays, it has no 60 s grace).
