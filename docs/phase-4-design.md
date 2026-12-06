@@ -109,8 +109,16 @@ Where the build differs from the design above:
   the dev PC.
 - **Refusal token `failed`:** the display change that turns the monitors off failed; the virtual displays are made
   without it and the reply says `failed`.
-- **The status line** is Moonlight's launch warning: the message shows over the stream for its first seconds and goes
-  to the log.
+- **The status line** is the stream's status overlay (upstream's "Poor connection" overlay): the message shows over
+  the stream for 10 s once it runs, and goes to the log. Moonlight's launch warnings can't carry it: they are shown
+  before the launch request. The overlay code moved out of the multi-display code (`tessera/statusoverlay`), so
+  one-display sessions show it too.
+- **Windows turning a monitor back on** (found by the first dev-PC run): a session started right after another one
+  ended had its monitor back on a few seconds later, because Windows re-applied its saved layout when the monitor
+  finished waking. While a session's monitors are off, the host checks the layout every 2 s and turns such a monitor
+  off again, at most 5 times per session (`blanking::check_blanked`, `display_session_t::keep_blanked`). It stops
+  when one of the session's displays is no longer active: someone restored the layout on purpose (the emergency
+  hotkey, `recover.exe`). Ordinary sessions (Sunshine's "only this display") don't have this check.
 - **The local user before the host started** counts: the host takes Windows' last input time at its start, because
   Raw Input only reports later input.
 - **Ordinary sessions** (no display list) use Sunshine's own display configuration ("only this display") for the
