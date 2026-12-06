@@ -91,7 +91,7 @@ new windows appear on the client's main monitor.
 ## 2. Windows laptop (Wi-Fi)
 
 1. Download the `client-qt-windows-x64` artifact from the newest green run of **client Qt (Windows, macOS)** at
-   https://github.com/Stoicalboar7852/tessera/actions/workflows/ci-client-qt.yml (sign in to GitHub; artifacts last 7
+   https://github.com/Stoicalboar7852/tessera/actions/workflows/ci-client-qt.yml (sign in to GitHub; artifacts last 90
    days). Unzip it to a new folder, for example `Desktop\Tessera Moonlight`.
 2. If the folder has `portable.dat.inactive`, rename it to `portable.dat`. The client then keeps its settings, pairing
    and logs in that folder and leaves an installed Moonlight alone.
