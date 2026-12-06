@@ -64,7 +64,16 @@ namespace mstream {
       }
       const ASN1_BIT_STRING *signature = nullptr;
       X509_get0_signature(&signature, nullptr, cert);
-      std::string out(reinterpret_cast<const char *>(ASN1_STRING_get0_data(signature)), static_cast<std::size_t>(ASN1_STRING_length(signature)));
+      // ASN1_STRING_length is deprecated since OpenSSL 4.1, and its replacement doesn't exist before
+#if defined(__GNUC__)
+  #pragma GCC diagnostic push
+  #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+      const int length = ASN1_STRING_length(signature);
+#if defined(__GNUC__)
+  #pragma GCC diagnostic pop
+#endif
+      std::string out(reinterpret_cast<const char *>(ASN1_STRING_get0_data(signature)), static_cast<std::size_t>(length));
       X509_free(cert);
       return out;
     }

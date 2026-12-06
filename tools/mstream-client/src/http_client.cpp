@@ -36,6 +36,7 @@ namespace mstream {
     using x509_t = std::unique_ptr<X509, deleter_t<X509, X509_free>>;
     using pkey_t = std::unique_ptr<EVP_PKEY, deleter_t<EVP_PKEY, EVP_PKEY_free>>;
     using bio_t = std::unique_ptr<BIO, deleter_t<BIO, BIO_free_all>>;
+    using name_t = std::unique_ptr<X509_NAME, deleter_t<X509_NAME, X509_NAME_free>>;
     using ssl_ctx_t = std::unique_ptr<SSL_CTX, deleter_t<SSL_CTX, SSL_CTX_free>>;
     using ssl_t = std::unique_ptr<SSL, deleter_t<SSL, SSL_free>>;
 
@@ -70,9 +71,13 @@ namespace mstream {
       X509_gmtime_adj(X509_getm_notBefore(cert.get()), 0);
       X509_gmtime_adj(X509_getm_notAfter(cert.get()), 60L * 60 * 24 * 365 * 20);
       X509_set_pubkey(cert.get(), key.get());
-      auto *name = X509_get_subject_name(cert.get());
-      X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("Tessera mstream-client"), -1, -1, 0);
-      X509_set_issuer_name(cert.get(), name);
+      // A name of our own: OpenSSL 4 hands out the certificate's name as const
+      name_t name {X509_NAME_new()};
+      if (!name || !X509_NAME_add_entry_by_txt(name.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("Tessera mstream-client"), -1, -1, 0)) {
+        return false;
+      }
+      X509_set_subject_name(cert.get(), name.get());
+      X509_set_issuer_name(cert.get(), name.get());
       if (!X509_sign(cert.get(), key.get(), EVP_sha256())) {
         return false;
       }
