@@ -159,6 +159,15 @@ _Last updated: 2026-12-07_
   - Change, then guest reboot: the journal survives, and the service restores at boot and clears the entry.
     Hyper-V resets the guest's resolution on reboot, so that restore was a no-op ("already-restored").
 
+## Known issues
+- **Smart App Control blocks the Windows client (2026-12-07).** On the Windows test laptop, ci.14 stopped at start with
+  "Moonlight.exe - Bad Image" for `AntiHooking.dll`, error 0xc0e90002 (STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION), and
+  Windows Security said it blocked part of the app. The same files start normally on the dev PC (Smart App Control
+  off). CI builds `Moonlight.exe` and `AntiHooking.dll` afresh, unsigned, so each build is a file Microsoft's cloud
+  has never seen; Smart App Control has no per-app exception. The other unsigned DLLs are upstream's, the same in
+  every build. Fix for everyone: sign the Windows client (not decided). Workaround: Smart App Control off on that PC,
+  or test with the Mac.
+
 ## Not yet verified (manual test procedures)
 - **A layout change that survives a reboot, restored by the service at boot, on a physical PC.** Install the
   service elevated, run `topoctl change move-secondary`, reboot, log on, then `recover --list` must show 0 entries
