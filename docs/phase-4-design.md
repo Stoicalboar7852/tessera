@@ -101,6 +101,21 @@ host dies.
 - **On the laptops:** both checkboxes; the monitors show "no signal"; the PC's keyboard and mouse do nothing while the
   laptop's work; Ctrl+Alt+Del works; ending the stream brings everything back.
 
+## Implementation notes (2026-12-07)
+
+Where the build differs from the design above:
+- **libvirtualhid's driver installed** (decision 6): libvirtualhid has no public way to switch the host's keyboard and
+  mouse to `SendInput`, so the host refuses the lock with `virtual-hid` whenever its devices exist. Not the case on
+  the dev PC.
+- **Refusal token `failed`:** the display change that turns the monitors off failed; the virtual displays are made
+  without it and the reply says `failed`.
+- **The status line** is Moonlight's launch warning: the message shows over the stream for its first seconds and goes
+  to the log.
+- **The local user before the host started** counts: the host takes Windows' last input time at its start, because
+  Raw Input only reports later input.
+- **Ordinary sessions** (no display list) use Sunshine's own display configuration ("only this display") for the
+  session. If the host's display configuration is off, only the monitors change, not resolution, refresh rate or HDR.
+
 ## Risks
 
 - The monitors' own speakers (HDMI or DisplayPort audio) disappear while the monitors are off. Moonlight's mute

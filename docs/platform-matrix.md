@@ -23,3 +23,5 @@ Legend: ✅ planned (supported by design) · ⚠️ limited · ❌ not possible 
 | Topology restore | Per-monitor DPI, SDR white level and virtual-mode desktop scaling are not captured | ADR 0003 |
 | Emergency hotkey | Can't fire on the secure desktop (lock screen, UAC prompt); `recover.exe` and the service watchdog cover it | Phase 0 design §4.5 |
 | Several clients at once | One set of virtual displays: a second client shares the first one's displays, at their modes, until Phase 5 (F3) | ADR 0009 |
+| Input lock | Needs the client's input injected with `SendInput`; refused while libvirtualhid's virtual HID devices exist. Controllers, touch and pens aren't locked | ADR 0010 |
+| Host monitors off | The monitors' own speakers (HDMI/DisplayPort audio) go with them; some monitors show a banner before standby | `docs/phase-4-design.md` |
