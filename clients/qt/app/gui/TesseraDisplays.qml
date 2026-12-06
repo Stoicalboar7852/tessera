@@ -184,7 +184,10 @@ GroupBox {
             ToolTip.delay: 1000
             ToolTip.timeout: 5000
             ToolTip.visible: hovered
-            ToolTip.text: qsTr("Desktop size streams a scaled (Retina or 4K) monitor at its desktop size and upscales it, which lowers the load on the host's encoder and the network")
+            ToolTip.text: qsTr("Desktop size streams a scaled (Retina or 4K) monitor at its desktop size and upscales it, which lowers the load on the host's encoder and the network.") +
+                          (selected !== null && selected.notch
+                           ? "\n" + qsTr("On a MacBook with a notch, native shows the picture below the notch; whole screen also streams the strip beside it, and the notch cuts into the picture.")
+                           : "")
         }
 
         Label {

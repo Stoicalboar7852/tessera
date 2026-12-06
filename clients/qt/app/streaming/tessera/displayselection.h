@@ -17,8 +17,10 @@
 namespace tessera {
 
 // How one monitor streams. The defaults stream it as it is: native resolution and refresh rate, automatic bitrate.
+// On a MacBook with a notch, native is the screen below the notch, and the picture is shown there; WholeScreen
+// streams the whole screen, with the notch over the top of the picture.
 struct MonitorSettings {
-    enum Resolution { Native = 0, DesktopSize = 1, Lines = 2 };
+    enum Resolution { Native = 0, DesktopSize = 1, Lines = 2, WholeScreen = 3 };
 
     Resolution resolution = Native;
     int lines = 0;         // with Lines: the height to stream, at the monitor's aspect ratio
@@ -72,6 +74,9 @@ struct DisplayPlan {
     // In stream order: index 0 is stream 0. Empty when the session streams one display the upstream way.
     QVector<ClientMonitor> monitors;
     QVector<TESSERA_DISPLAY> displays;
+    // Per display: shown over the whole screen, behind a MacBook's notch (MonitorSettings::WholeScreen on a monitor
+    // with a notch). Every other fullscreen display on a monitor with a notch is shown below it.
+    QVector<bool> wholeScreen;
     QStringList warnings;
 };
 
@@ -120,7 +125,7 @@ public:
     QString build() const;
 
     // Lists the monitors again. Each entry is a map:
-    //   key, name, primary, hdr, chosen, streamed (it would stream with the current mode),
+    //   key, name, primary, hdr, notch, chosen, streamed (it would stream with the current mode),
     //   x, y, w, h (its place on the desktop, for the layout picture),
     //   width, height, refresh (what it streams at), sizeOptions/sizeIndex, frameRateOptions/frameRateIndex,
     //   autoBitrate, bitrateKbps (the bitrate it streams at), defaultBitrateKbps

@@ -819,15 +819,19 @@ void MultiDisplay::updateWindowLevels()
     // the Dock; otherwise none does, so other apps show
     SDL_Window* focus = SDL_GetKeyboardFocus();
     const bool active = focus != nullptr && ownsWindow(SDL_GetWindowID(focus));
-    QVector<SDL_Window*> fullscreen;
-    const auto add = [&fullscreen](SDL_Window* window) {
+    QVector<FullscreenWindow> fullscreen;
+    const auto add = [this, &fullscreen](SDL_Window* window, int stream) {
         if (window != nullptr && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) {
-            fullscreen.append(window);
+            FullscreenWindow entry;
+            entry.window = window;
+            // Below a MacBook's notch unless the display's resolution is "whole screen"
+            entry.belowNotch = !m_Plan.wholeScreen.value(stream, false);
+            fullscreen.append(entry);
         }
     };
-    add(m_Session->m_Window);
+    add(m_Session->m_Window, 0);
     for (const StreamWindow* streamWindow : std::as_const(m_Windows)) {
-        add(streamWindow->window);
+        add(streamWindow->window, streamWindow->stream);
     }
 
     const bool focusMoved = focus != m_LevelsFocus;

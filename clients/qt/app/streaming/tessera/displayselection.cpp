@@ -48,7 +48,8 @@ int wholeFps(const Refresh& refresh)
 
 MonitorSettings::Resolution toResolution(int value, MonitorSettings::Resolution fallback)
 {
-    return value == MonitorSettings::Native || value == MonitorSettings::DesktopSize || value == MonitorSettings::Lines
+    return value == MonitorSettings::Native || value == MonitorSettings::DesktopSize ||
+                   value == MonitorSettings::Lines || value == MonitorSettings::WholeScreen
                ? static_cast<MonitorSettings::Resolution>(value)
                : fallback;
 }
@@ -131,6 +132,10 @@ StreamMode resolveMode(const ClientMonitor& monitor, const MonitorSettings& sett
              settings.lines < monitor.nativeHeight) {
         mode.width = widthForHeight(monitor.nativeWidth, monitor.nativeHeight, settings.lines);
         mode.height = settings.lines;
+    }
+    else if (settings.resolution == MonitorSettings::WholeScreen && monitor.hasNotch()) {
+        mode.width = monitor.fullWidth;
+        mode.height = monitor.fullHeight;
     }
 
     if (settings.fps > 0 && monitor.refresh.denominator > 0 &&
@@ -229,6 +234,7 @@ DisplayPlan planDisplays(const DisplaySettings& settings, const QVector<ClientMo
 
         plan.monitors.append(monitor);
         plan.displays.append(display);
+        plan.wholeScreen.append(monitorSettings[i].resolution == MonitorSettings::WholeScreen && monitor.hasNotch());
     }
     return plan;
 }
@@ -239,10 +245,13 @@ void logPlan(const DisplayPlan& plan)
     for (int i = 0; i < plan.displays.size(); i++) {
         const TESSERA_DISPLAY& display = plan.displays[i];
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Tessera: stream %d is '%s' at %dx%d %d/%d Hz, layout (%d,%d), %d DPI, %d kbps%s",
+                    "Tessera: stream %d is '%s' at %dx%d %d/%d Hz, layout (%d,%d), %d DPI, %d kbps%s%s",
                     i, qPrintable(plan.monitors[i].name), display.width, display.height,
                     display.refreshNumerator, display.refreshDenominator, display.x, display.y, display.dpi,
-                    display.bitrateKbps, display.hdr ? ", HDR" : "");
+                    display.bitrateKbps, display.hdr ? ", HDR" : "",
+                    !plan.monitors[i].hasNotch() ? ""
+                    : plan.wholeScreen.value(i) ? ", whole screen (the notch cuts in)"
+                                                : ", below the notch");
     }
 }
 
@@ -334,6 +343,9 @@ void DisplaySettingsModel::setMonitorList(const QVector<ClientMonitor>& monitors
     for (const ClientMonitor& monitor : m_ClientMonitors) {
         MonitorOptions options;
         options.sizes.append({MonitorSettings::Native, 0});
+        if (monitor.hasNotch()) {
+            options.sizes.append({MonitorSettings::WholeScreen, 0});
+        }
         const bool desktopDiffers = monitor.desktopWidth > 0 && monitor.desktopHeight > 0 &&
                                     (monitor.desktopWidth != monitor.nativeWidth ||
                                      monitor.desktopHeight != monitor.nativeHeight);
@@ -390,6 +402,7 @@ void DisplaySettingsModel::rebuild()
         entry.insert(QStringLiteral("key"), key);
         entry.insert(QStringLiteral("name"), monitor.name);
         entry.insert(QStringLiteral("primary"), monitor.primary);
+        entry.insert(QStringLiteral("notch"), monitor.hasNotch());
         entry.insert(QStringLiteral("hdr"), monitor.hdr);
         entry.insert(QStringLiteral("chosen"), m_Settings.chosenKeys.contains(key));
         entry.insert(QStringLiteral("streamed"), streamed);
@@ -413,7 +426,10 @@ void DisplaySettingsModel::rebuild()
             const StreamMode optionMode = resolveMode(monitor, optionSettings);
             QString text = sizeText(optionMode.width, optionMode.height);
             if (option.resolution == MonitorSettings::Native) {
-                text = tr("%1 (native)").arg(text);
+                text = monitor.hasNotch() ? tr("%1 (native, below the notch)").arg(text) : tr("%1 (native)").arg(text);
+            }
+            else if (option.resolution == MonitorSettings::WholeScreen) {
+                text = tr("%1 (whole screen, notch cuts in)").arg(text);
             }
             else if (option.resolution == MonitorSettings::DesktopSize) {
                 text = tr("%1 (desktop size)").arg(text);

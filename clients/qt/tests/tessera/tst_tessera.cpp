@@ -34,6 +34,8 @@ ClientMonitor monitor(const char* id, int x, int y, int w, int h, double scale =
     result.scale = scale;
     result.nativeWidth = static_cast<int>(w * scale);
     result.nativeHeight = static_cast<int>(h * scale);
+    result.fullWidth = result.nativeWidth;
+    result.fullHeight = result.nativeHeight;
     result.desktopWidth = w;
     result.desktopHeight = h;
     result.refresh = {60, 1};
@@ -307,6 +309,65 @@ private slots:
         QCOMPARE(resolveMode(m, settings).refresh.denominator, 1001);
         settings.fps = 30;
         QCOMPARE(resolveMode(m, settings).refresh.numerator, 30);
+    }
+
+    // A MacBook with a notch (as a 14-inch MacBook Pro at 1800 x 1169 points): native is the screen below the notch;
+    // "whole screen" streams the strip beside the notch too
+    void notchOptions()
+    {
+        ClientMonitor mac = monitor("notch", 0, 0, 1800, 1169, 1.68, true);
+        mac.nativeWidth = 3024;
+        mac.nativeHeight = 1890;
+        mac.fullWidth = 3024;
+        mac.fullHeight = 1964;
+        mac.desktopWidth = 1800;
+        mac.desktopHeight = 1124;
+        const ClientMonitor flat = monitor("ext", 1800, 0, 2560, 1440);
+        QVERIFY(mac.hasNotch());
+        QVERIFY(!flat.hasNotch());
+
+        MonitorSettings settings;
+        StreamMode mode = resolveMode(mac, settings);
+        QCOMPARE(mode.width, 3024);
+        QCOMPARE(mode.height, 1890);
+        settings.resolution = MonitorSettings::WholeScreen;
+        mode = resolveMode(mac, settings);
+        QCOMPARE(mode.width, 3024);
+        QCOMPARE(mode.height, 1964);
+        // Without a notch, "whole screen" is native
+        QCOMPARE(resolveMode(flat, settings).height, 1440);
+
+        DisplaySettings displaySettings;
+        displaySettings.mode = DisplaySettings::AllDisplays;
+        displaySettings.monitors.insert(hexKey("notch"), settings);
+        const QVector<ClientMonitor> monitors = {mac, flat};
+        DisplayPlan plan = planDisplays(displaySettings, monitors, QPoint(0, 0), false, testRules());
+        QCOMPARE(plan.displays[0].height, 1964);
+        QCOMPARE(plan.displays[0].dpi, 161);   // as native: 96 DPI per point
+        QCOMPARE(plan.wholeScreen, (QVector<bool>{true, false}));
+        displaySettings.monitors.clear();
+        plan = planDisplays(displaySettings, monitors, QPoint(0, 0), false, testRules());
+        QCOMPARE(plan.displays[0].height, 1890);
+        QCOMPARE(plan.wholeScreen, (QVector<bool>{false, false}));
+
+        // The settings section offers both, native first; only a monitor with a notch gets "whole screen"
+        QSettings().clear();
+        DisplaySettingsModel model([] { return testRules(); });
+        model.setMonitorList(monitors);
+        QVariantMap entry = entryFor(model, "notch");
+        QCOMPARE(entry.value(QStringLiteral("sizeOptions")).toStringList().mid(0, 3),
+                 (QStringList{QStringLiteral("3024 × 1890 (native, below the notch)"),
+                              QStringLiteral("3024 × 1964 (whole screen, notch cuts in)"),
+                              QStringLiteral("1800 × 1124 (desktop size)")}));
+        QCOMPARE(entryFor(model, "ext").value(QStringLiteral("sizeOptions")).toStringList().first(),
+                 QStringLiteral("2560 × 1440 (native)"));
+        model.setSize(hexKey("notch"), 1);
+        entry = entryFor(model, "notch");
+        QCOMPARE(entry.value(QStringLiteral("width")).toInt(), 3024);
+        QCOMPARE(entry.value(QStringLiteral("height")).toInt(), 1964);
+        QCOMPARE(entry.value(QStringLiteral("sizeIndex")).toInt(), 1);
+        QCOMPARE(DisplaySettings::load().monitorSettings(hexKey("notch")).resolution, MonitorSettings::WholeScreen);
+        QSettings().clear();
     }
 
     void sizeAndFrameRateOptions()

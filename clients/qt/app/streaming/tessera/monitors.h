@@ -16,12 +16,16 @@ struct ClientMonitor {
     Rect desktop;            // SDL display bounds: pixels on Windows, points on macOS
     int nativeWidth = 0;     // native pixels (below the notch on MacBooks)
     int nativeHeight = 0;
+    int fullWidth = 0;       // the whole screen in native pixels: on a MacBook with a notch, the strip beside the
+    int fullHeight = 0;      // notch included (taller than native); else the same as native
     int desktopWidth = 0;    // the size of the scaled desktop, which "Desktop size" streams
     int desktopHeight = 0;
     double scale = 1.0;      // native pixels per desktop unit
     Refresh refresh {60, 1};
     bool hdr = false;        // HDR is on (Windows) or available (macOS) for this monitor
     bool primary = false;    // the OS primary monitor (the one with the menu bar on macOS)
+
+    bool hasNotch() const { return fullWidth == nativeWidth && fullHeight > nativeHeight; }
 };
 
 // Every monitor SDL knows, in SDL display order. Initializes SDL's video subsystem for the call, so on macOS it must

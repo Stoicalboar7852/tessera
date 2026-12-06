@@ -57,6 +57,10 @@ QVector<ClientMonitor> enumerateMonitors()
         monitor.desktop = {bounds.x, bounds.y, bounds.w, bounds.h};
         monitor.nativeWidth = safeArea.w;
         monitor.nativeHeight = safeArea.h;
+        // The native mode is taller than the safe area on a MacBook with a notch
+        const bool notch = mode.w == safeArea.w && mode.h > safeArea.h;
+        monitor.fullWidth = notch ? mode.w : safeArea.w;
+        monitor.fullHeight = notch ? mode.h : safeArea.h;
         monitor.refresh = refreshFraction(mode.refresh_rate);
         monitor.primary = bounds.x == 0 && bounds.y == 0;
         const char* name = SDL_GetDisplayName(i);
@@ -77,9 +81,12 @@ QVector<ClientMonitor> enumerateMonitors()
         monitor.desktopHeight = even(monitor.nativeHeight / monitor.scale);
 
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Tessera: display %d '%s' key %s at (%d,%d) %dx%d: native %dx%d, desktop %dx%d, %d/%d Hz%s%s",
+                    "Tessera: display %d '%s' key %s at (%d,%d) %dx%d: native %dx%d%s, desktop %dx%d, %d/%d Hz%s%s",
                     i, qPrintable(monitor.name), monitor.key.toHex().constData(),
                     bounds.x, bounds.y, bounds.w, bounds.h, monitor.nativeWidth, monitor.nativeHeight,
+                    monitor.hasNotch() ? qPrintable(QStringLiteral(" (whole screen %1x%2, notch)")
+                                                        .arg(monitor.fullWidth).arg(monitor.fullHeight))
+                                       : "",
                     monitor.desktopWidth, monitor.desktopHeight,
                     monitor.refresh.numerator, monitor.refresh.denominator,
                     monitor.hdr ? ", HDR" : "", monitor.primary ? ", primary" : "");
