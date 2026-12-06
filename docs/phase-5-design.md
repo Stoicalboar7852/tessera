@@ -1,6 +1,6 @@
 # Phase 5 design: session arbiter and multi-client
 
-_Proposed 2026-12-07; awaiting the user's approval._
+_Proposed 2026-12-07; approved by the user the same day, as written._
 
 ## Goal
 
