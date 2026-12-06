@@ -22,6 +22,10 @@ had its monitor back on 4 s later, because Windows re-applied its saved layout w
 host now checks every 2 s and turns such a monitor off again (`blanking::check_blanked`); the new `restart` case
 tests it.
 
+**Run 2 (2026-12-07, `logs\blanking\20261207-0811`, host run 47664837023): all 25 checks passed**, the local-user
+case included. In `restart` Windows turned the monitor on again 3.6 s into the second session; the host turned it off
+at its next check, before the client connected, so the 4 s and 10 s samples both found it off.
+
 ## Part B: with a client laptop (about 40 minutes)
 
 One laptop is enough; the steps say where the Mac and Windows differ. Someone needs to be at the dev PC and at the
@@ -132,7 +136,7 @@ folder the host window prints at the end (`logs\lan-test\<time>`). Put the clien
 | Test | Client | Date | Result | Notes |
 |---|---|---|---|---|
 | A (dev PC), run 1 | dev PC | 2026-12-07 | 22 of 24 | host-kill (harness) and silent (monitor woken by Windows) failed; both fixed |
-| A (dev PC), run 2 | | | | |
+| A (dev PC), run 2 | dev PC | 2026-12-07 | 25 of 25 | host run 47664837023; Windows woke the monitor once in `restart`, the host turned it off again |
 | B1 settings | | | | |
 | B2 monitor off, input locked | | | | |
 | B3 a stream right after another | | | | |
