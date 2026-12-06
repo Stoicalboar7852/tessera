@@ -303,4 +303,4 @@ run folder (it prints it at the end) into `D:\Remote streaming\logs\phase3-accep
 | R1, R2 | Mac | | | | | | Not tested | 2026-12-06: the old build ran; see "Retest results" |
 | R5 | | | | | | | Not run | |
 | Mac retest | Mac | 2560×1440 @ 144 + 3024×1890 @ 120 | | | | | Pass | 2026-12-06, ci.10: menu bar, Dock, ending; sound not checked |
-| Notch retest | Mac | | | | | | | |
+| Notch retest | Mac | 3024×1890 below the notch, 3024×1964 whole screen | | | | | Pass | 2026-12-07, ci.13: both options as described (the user); no logs collected |

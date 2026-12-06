@@ -5,7 +5,7 @@ Legend: ✅ planned (supported by design) · ⚠️ limited · ❌ not possible 
 
 | Feature | Win | macOS | Android | Android TV | iPadOS | iOS | Verified |
 |---|---|---|---|---|---|---|---|
-| Multi-monitor | ✅ | ✅ | ✅ secondary display (`Presentation`) | ❌ | ✅ external display | ❌ | Win, macOS: first laptop run 2026-11-05 streamed with low latency but found issues; fixes await a retest (`docs/phase-3-design.md`, addendum) |
+| Multi-monitor | ✅ | ✅ | ✅ secondary display (`Presentation`) | ❌ | ✅ external display | ❌ | Win, macOS: 2 host displays on 2-monitor laptops (2026-11-05), fixes retested 2026-12-06/07 (`docs/phase-3-summary.md`) |
 | Controllers (multi) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | Mic | ✅ | ✅ | ✅ | ⚠️ remote mic | ✅ | ✅ | — |
 | Camera | ✅ | ✅ | ✅ | ⚠️ if present | ✅ | ✅ | — |
