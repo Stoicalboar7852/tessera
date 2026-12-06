@@ -287,6 +287,13 @@ namespace mstream {
                          "&additionalStates=1&sops=0&rikey=" + to_hex(std::string_view(config.remoteInputAesKey, 16)) + "&rikeyid=" + std::to_string(rikeyid) +
                          "&localAudioPlayMode=0&surroundAudioInfo=196610&remoteControllersBitmap=0&gcmap=0" + LiGetLaunchUrlQueryParameters();
 
+    if (!options.blank.empty()) {
+      launch += std::string("&") + TESSERA_LAUNCH_ARG_BLANK + "=" + options.blank;
+    }
+    if (!options.lock.empty()) {
+      launch += std::string("&") + TESSERA_LAUNCH_ARG_LOCK + "=" + options.lock;
+    }
+
     const TESSERA_CALLBACKS tessera_callbacks {stream_status, nullptr};
     const std::array<DECODER_RENDERER_CALLBACKS, TESSERA_MAX_STREAMS - 1> extra_callbacks {decoder_callbacks<1>(), decoder_callbacks<2>(), decoder_callbacks<3>()};
     if (!options.legacy && displays.size() > 1) {
@@ -308,6 +315,8 @@ namespace mstream {
     }
     report["launch"]["streams"] = xml_value(*launch_reply, TESSERA_LAUNCH_STREAMS).value_or("");
     report["launch"]["reason"] = xml_value(*launch_reply, TESSERA_LAUNCH_REASON).value_or("");
+    report["launch"]["blank"] = xml_value(*launch_reply, TESSERA_LAUNCH_BLANK).value_or("");
+    report["launch"]["lock"] = xml_value(*launch_reply, TESSERA_LAUNCH_LOCK).value_or("");
     const auto session_url = xml_value(*launch_reply, "sessionUrl0").value_or("");
 
     SERVER_INFORMATION server;

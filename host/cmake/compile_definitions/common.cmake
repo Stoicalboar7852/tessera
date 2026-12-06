@@ -47,6 +47,9 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$")
 endif()
 if(BUILD_WERROR)
     list(APPEND SUNSHINE_COMPILE_OPTIONS -Werror)
+    # [fork] Tessera: OpenSSL 4.1 (MSYS2, 2026-12) deprecates calls upstream still uses (ASN1_STRING_length);
+    # they stay warnings, not errors
+    list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-error=deprecated-declarations)
 endif()
 
 # setup assets directory

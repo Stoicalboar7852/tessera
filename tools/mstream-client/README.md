@@ -18,12 +18,13 @@ mstream-client stream --host 127.0.0.1 --displays 1920x1080@60,1920x1080@60 --se
   (default `mstream-identity`).
 - `stream` launches `--app` (default `Desktop`) with a display list unless `--legacy`. Display 0 is the primary; the
   displays are placed left to right. `R` may be `59.94`, and a trailing `h` makes a display HDR. `--bitrate` is the
-  session total (default 20000 kbit/s), split by common-c across the streams.
+  session total (default 20000 kbit/s), split by common-c across the streams. `--blank 0|1` and `--lock 0|1` ask the
+  host to turn its monitors off and to lock its keyboard and mouse (Phase 4); without them the host uses its settings.
 
 `--out` gets:
 - `report.json`:
   - the host's capability;
-  - the launch reply (`streams`, `reason`);
+  - the launch reply (`streams`, `reason`, and Phase 4's `blank` and `lock`: `on`, `off` or a refusal);
   - the stream count and connect time;
   - the round-trip time;
   - per stream: size, frames, IDR frames, bitrate, fps, host processing latency and assembly time (median, p95, max),

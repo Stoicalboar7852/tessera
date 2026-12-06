@@ -34,6 +34,8 @@ namespace mstream {
     int seconds = 30;
     int dump_seconds = 3;  ///< Raw video (Annex B) written per stream for the first seconds, for snapshots.
     bool mouse_test = false;  ///< Move the mouse to the centre of each stream and read the host cursor back.
+    std::string blank;  ///< Phase 4: "0" or "1" asks the host to turn its monitors off; empty doesn't say.
+    std::string lock;  ///< Phase 4: "0" or "1" asks the host to lock its keyboard and mouse; empty doesn't say.
     std::string out_dir;
   };
 

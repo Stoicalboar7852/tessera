@@ -20,7 +20,8 @@ namespace {
       "usage:\n"
       "  mstream-client pair   --host H --pin NNNN [--identity DIR] [--name NAME]\n"
       "  mstream-client stream --host H [--identity DIR] [--app Desktop] [--displays WxH@R[h],...] [--legacy]\n"
-      "                        [--h264] [--bitrate KBPS] [--seconds N] [--dump-seconds N] [--mouse-test] --out DIR\n"
+      "                        [--h264] [--bitrate KBPS] [--seconds N] [--dump-seconds N] [--mouse-test]\n"
+      "                        [--blank 0|1] [--lock 0|1] --out DIR\n"
       "R is the refresh rate in Hz (59.94 allowed); a trailing 'h' makes the display HDR. Display 0 is the primary.\n"
       "stream writes report.json, common-c.log and stream<n>.h264/.h265 (the first seconds of each stream) to DIR.\n";
   }
@@ -115,6 +116,13 @@ int main(int argc, char **argv) {
       options.dump_seconds = std::stoi(next());
     } else if (arg == "--mouse-test") {
       options.mouse_test = true;
+    } else if (arg == "--blank" || arg == "--lock") {
+      const std::string value = next();
+      if (value != "0" && value != "1") {
+        usage();
+        return 2;
+      }
+      (arg == "--blank" ? options.blank : options.lock) = value;
     } else if (arg == "--out") {
       options.out_dir = next();
     } else {

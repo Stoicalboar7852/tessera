@@ -42,7 +42,8 @@ namespace tessera::host::local_input {
     /// Windows silently removes a low-level hook that answers too slowly; installing them again this often covers that.
     constexpr UINT rehook_ms = 5000;
 
-    /// steady_clock milliseconds of the last physical keyboard or mouse input; -1 if none since the host started.
+    /// steady_clock milliseconds of the last physical keyboard or mouse input; -1 if none seen. Starts at Windows'
+    /// last input before the host started (which may have been injected: that errs towards "someone is here").
     std::atomic<std::int64_t> last_physical_ms {-1};
     std::atomic_bool lock_wanted {false};  ///< A session wants the lock (set_locked).
     std::atomic_bool hooks_dropping {false};  ///< The hooks drop physical input now.
@@ -225,6 +226,14 @@ namespace tessera::host::local_input {
 
     /// The input thread.
     void run() {
+      // Someone may have used the PC just before the host started; Raw Input only reports what comes after
+      LASTINPUTINFO last_input {sizeof(LASTINPUTINFO), 0};
+      if (GetLastInputInfo(&last_input)) {
+        const DWORD idle = GetTickCount() - last_input.dwTime;
+        std::int64_t expected = -1;
+        last_physical_ms.compare_exchange_strong(expected, now_ms() - static_cast<std::int64_t>(idle));
+      }
+
       const HINSTANCE instance = GetModuleHandleW(nullptr);
       WNDCLASSEXW window_class {};
       window_class.cbSize = sizeof(window_class);
