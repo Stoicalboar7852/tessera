@@ -338,3 +338,27 @@ Phase 3.
 **Closing Phase 3 (decided 2026-12-06).** The retest met the acceptance criterion: the 2-monitor Windows laptop and the
 2-monitor MacBook Pro each streamed 2 host displays. The user chose to close Phase 3 once the Mac retest
 (`docs/tests/phase-3-acceptance.md`) passes, without the longer manual tests T1–T8. Next: Phase 4, then Phase 5.
+
+## Addendum (2026-12-06): MacBook displays with a notch
+
+The Mac retest passed: the menu bar and the Dock stay hidden (results in the acceptance doc). The user then asked for
+two ways to stream a MacBook's built-in display with a notch. "Native" is the screen below the notch (3024 × 1890 on
+the 14-inch MacBook Pro: the safe area from `StreamUtils::getNativeDesktopMode()`). A multi-display session's windows
+cover the whole screen, though (3024 × 1964 with the strip beside the notch: SDL fullscreen without Spaces). So the
+picture was centred with thin black bars above and below it, and the notch cut into its top.
+
+- **Native, below the notch** (the default). The stream window is moved to the screen below the notch, and a black
+  window covers the strip beside the notch. This is what macOS does for a fullscreen app in its own Space, and what
+  upstream's single-display sessions get from SDL's Spaces mode. The picture fills the window, and none of it is behind
+  the notch. `windowlevel_mac.mm` does this when it sets the window levels. SDL puts a fullscreen window back over the
+  whole screen whenever it enters fullscreen again, so this is checked again after every window event. If SDL keeps
+  putting the window back (more than 5 times in 10 s), the client gives up, logs a warning and leaves the picture
+  centred.
+- **Whole screen, the notch cuts in**: a new size option, offered only for a monitor with a notch
+  (`MonitorSettings::WholeScreen`). It streams the full 3024 × 1964, and the window covers the whole screen, so the
+  notch hides the middle of the picture's top edge. `ClientMonitor::fullWidth/fullHeight` hold the whole screen;
+  `DisplayPlan::wholeScreen` marks these displays.
+- Desktop size and the smaller sizes keep the shape of the screen below the notch, and are shown below it.
+
+Unit-tested (`notchOptions`) and built for macOS by CI. On the Mac it is still to be checked: the notch retest in the
+acceptance doc.

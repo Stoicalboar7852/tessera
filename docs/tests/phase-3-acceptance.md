@@ -107,6 +107,37 @@ The fixes for the Mac, about 10 minutes. Setup as above (the Mac part), with the
 
 Collect the Mac's logs as in section 5.
 
+**Results (2026-12-06, build `0.0.0-ci.10+9c85cea`):** passed. Logs in
+`logs\phase3-acceptance\mac-retest-20261206`.
+
+- The earlier failure had a simple cause: the Mac was still opening an older copy of the app ("Tessera Moonlight").
+  The new copy had been dragged in under the name "moonlight".
+- Menu bar and Dock: hidden on both monitors while the stream has focus, and back after Cmd+Tab (the user; the log
+  shows presentation options 0xa and both windows at level 26).
+- Ending: R3 passes. The host removed the displays at once on each quit (23:34:27 and 23:38:10), and resuming brought
+  them back.
+- Host sound: not checked (no speakers on the host).
+- New request: two options for the built-in display's notch (design addendum, 2026-12-06), checked below.
+
+### Notch retest (Mac, after 2026-12-06)
+
+About 5 minutes, with the host from section 1. Install the newest client build from CI as in section 3. The Displays
+settings must end with a build number above `ci.10`.
+
+1. **Options:** in Settings → Displays, select the built-in display. **Pass:** its size list starts with
+   `3024 × 1890 (native, below the notch)`, then `3024 × 1964 (whole screen, notch cuts in)`. The external monitor
+   has no whole-screen option.
+2. **Below the notch:** keep native and start **Desktop**, with both monitors fullscreen. **Pass:** on the built-in
+   display, the picture starts right below the notch and reaches the bottom edge, with no black bar. The strip beside
+   the notch is black. Move the host's pointer to the top edge of that display: the pointer stays visible, with none of
+   it behind the notch. Click between the two monitors, then Cmd+Tab away and back. The picture stays below the notch,
+   and the strip stays black.
+3. **Whole screen:** quit (Ctrl+Alt+Shift+Q), choose `3024 × 1964 (whole screen, notch cuts in)` and start again.
+   **Pass:** the picture fills the whole built-in screen, with no black bars, and the notch covers the middle of its
+   top edge.
+
+Collect the Mac's logs as in section 5. Look for the lines `below the notch` and `whole screen (the notch cuts in)`.
+
 ## 1. Host: the dev PC
 
 1. Open PowerShell **as administrator** and run:
@@ -271,4 +302,5 @@ run folder (it prints it at the end) into `D:\Remote streaming\logs\phase3-accep
 | R1, R3, R4 | Windows | 1920×1080 @ 60 ×2 | | | | | Pass | 2026-12-06; R4 with the Mac first |
 | R1, R2 | Mac | | | | | | Not tested | 2026-12-06: the old build ran; see "Retest results" |
 | R5 | | | | | | | Not run | |
-| Mac retest | Mac | | | | | | | |
+| Mac retest | Mac | 2560×1440 @ 144 + 3024×1890 @ 120 | | | | | Pass | 2026-12-06, ci.10: menu bar, Dock, ending; sound not checked |
+| Notch retest | Mac | | | | | | | |

@@ -1,6 +1,6 @@
 # Phase 4 design: host monitors off, and the host's keyboard and mouse locked
 
-_Proposed 2026-12-06. Waiting for the user's approval._
+_Proposed 2026-12-06; approved by the user the same day, as written._
 
 ## Goal
 
