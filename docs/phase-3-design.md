@@ -290,6 +290,17 @@ above the menu bar and drops the others to the normal level. Now, while any stre
 stream window sits above the menu bar; when another app has focus they all return to the normal level
 (`tessera/windowlevel_mac.mm`, re-applied after window events and at most every 100 ms).
 
+*Changed after the retest (2026-12-06).* The Mac ran the old build in the retest, but the user's description showed
+that a new level alone is not enough: SDL also lifts the window that gains the focus, and that monitor's menu bar
+still showed until the app was activated again. macOS brings a monitor's menu bar forward when that monitor becomes
+the active one. So while a stream window has focus, the client now also:
+- sets the app's presentation options to hide the menu bar and the Dock (restored when the focus leaves the session's
+  windows and when the session ends);
+- uses a level above the status items as well (`NSStatusWindowLevel + 1`; SDL's level equals theirs);
+- orders every fullscreen stream window to the front when it is raised or the focus moves between them.
+
+The client logs each change, and its build (`Tessera: client build`, also shown at the end of the Displays settings).
+
 **2. Per-display resolution, frame rate and bitrate (replaces the single "Resolution of each display" setting).**
 Upstream's Resolution/FPS and bitrate rows describe one stream, so multi-display settings now live in the
 "Displays" section:
@@ -323,3 +334,7 @@ go after 60 s unless a client streams again. Resuming creates them again.
 
 **5. The client's main display becoming the host's main display after idling** is F4 (Phase 5); it was never built in
 Phase 3.
+
+**Closing Phase 3 (decided 2026-12-06).** The retest met the acceptance criterion: the 2-monitor Windows laptop and the
+2-monitor MacBook Pro each streamed 2 host displays. The user chose to close Phase 3 once the Mac retest
+(`docs/tests/phase-3-acceptance.md`) passes, without the longer manual tests T1–T8. Next: Phase 4, then Phase 5.

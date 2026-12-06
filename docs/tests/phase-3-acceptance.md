@@ -23,8 +23,12 @@ those fixes, about 20 minutes in all.
   `Start-LanTestHost.ps1` starts a new host (its own state in the run folder), so each client pairs again.
 - **Windows laptop:** download the newest `client-qt-windows-x64` artifact (section 2, step 1). Unzip it **over** the
   existing `Tessera Moonlight` folder and replace the files. The client's settings stay.
-- **Mac:** download the newest `client-qt-macos` artifact and replace `/Applications/Tessera Moonlight.app` with the
-  new app. Run the two Terminal commands in section 3, step 3, again.
+- **Mac:** quit every Moonlight (Cmd+Q) and move the old `/Applications/Tessera Moonlight.app` to the Bin. Then
+  install the newest `client-qt-macos` artifact as in section 3, steps 1–3 (both Terminal commands). A Dock icon kept
+  from earlier may still open the old app: start it from Applications.
+- **Check the build (both clients):** the last line of the **Displays** settings reads `Tessera client build
+  0.0.0-ci.<n>+<commit>`; `<n>` is the number in the downloaded `.dmg`'s name and in the CI run's title. The session
+  log has the same line (`Tessera: client build`).
 - **Pairing:** if Moonlight shows the dev PC twice, or with a lock, delete the old entry (right-click it, then Delete
   PC), click the PC and type the PIN into the host window.
 
@@ -67,6 +71,41 @@ those fixes, about 20 minutes in all.
    displays.
 
 Collect the logs as in section 5. Note the results in the table in section 6 (R1–R5).
+
+### Retest results (2026-12-06)
+
+Windows laptop on Wi-Fi and MacBook Pro on Ethernet; host run `logs\lan-test\20261206-2241`, client logs in
+`logs\phase3-acceptance\retest-20261206`.
+
+- **Windows laptop, the new build:** R1 passes (the picture, each display's resolution, frame rate and bitrate).
+  R3 passes: on Ctrl+Alt+Shift+Q the host removed the displays at once ("the client ended the stream"), and the next
+  start brought them back. R4 passes, with the Mac starting first: the laptop got the Mac's two displays and the
+  "another client is streaming" message; the displays stayed while the other client streamed and went when the last
+  one quit.
+- **Mac: the old build ran.** Its log has no per-display bitrate in the plan lines, which every build since the fixes
+  writes, so R1 and R2 didn't test the fixes. With the old build the menu bar showed on the monitor without focus, and
+  clicking that monitor didn't hide it until the app was activated again (Cmd+Tab away and back). The fix was made
+  sturdier after this (presentation options, a level above the status items, windows ordered to the front when the
+  focus moves) and a build label added.
+- **R5:** not run.
+- **Requests:** a second client should add its own monitors instead of sharing the first client's (Phase 5, F4); the
+  host's monitors off (Phase 4, F3) and its keyboard and mouse locked during a session (Phase 4 design). Host sound:
+  Moonlight's "Mute host PC speakers while streaming" (Audio settings, on by default) already does this; the host log
+  shows the audio going to the virtual sink.
+
+### Mac retest (after 2026-12-06)
+
+The fixes for the Mac, about 10 minutes. Setup as above (the Mac part), with the host from section 1.
+
+1. **Build:** the Displays settings end with `Tessera client build 0.0.0-ci.<n>+<commit>` (not missing, not older).
+2. **Settings:** R1 on the Mac.
+3. **Menu bar and Dock:** start **Desktop** with both monitors fullscreen. Click into the stream on one monitor, then
+   the other, then back, a few times. **Pass:** no menu bar on either monitor at any point, and no Dock even with the
+   mouse at the bottom edge. Cmd+Tab to another app: the menu bars and the Dock come back. Click into the stream:
+   both menu bars go again.
+4. **Ending:** with only the Mac streaming, R3 on the Mac.
+
+Collect the Mac's logs as in section 5.
 
 ## 1. Host: the dev PC
 
@@ -229,4 +268,7 @@ run folder (it prints it at the end) into `D:\Remote streaming\logs\phase3-accep
 | T1 | Windows | | | | | | | |
 | T1 | Mac | | | | | | | |
 | T2–T8 | | | | | | | | |
-| R1–R5 | | | | | | | | |
+| R1, R3, R4 | Windows | 1920×1080 @ 60 ×2 | | | | | Pass | 2026-12-06; R4 with the Mac first |
+| R1, R2 | Mac | | | | | | Not tested | 2026-12-06: the old build ran; see "Retest results" |
+| R5 | | | | | | | Not run | |
+| Mac retest | Mac | | | | | | | |
