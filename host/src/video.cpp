@@ -3042,8 +3042,11 @@ namespace video {
     return tessera_encoder_session_count.load();
   }
 
+  /// [fork] Tessera: Phase 5, the most encoder sessions the probe tries; all clients' streams share them.
+  constexpr std::size_t tessera_encoder_probe_max = 8;
+
   /**
-   * @brief [fork] Tessera: how many 1080p encoder sessions the GPU opens at once (up to TESSERA_MAX_STREAMS).
+   * @brief [fork] Tessera: how many 1080p encoder sessions the GPU opens at once (up to tessera_encoder_probe_max).
    * @details No vendor reports its concurrent-session limit (§4.5), so the probe opens sessions until one fails.
    */
   void tessera_probe_encoder_sessions(const encoder_t &encoder) {
@@ -3058,7 +3061,7 @@ namespace video {
       return;  // keep the previous result
     }
     std::vector<std::unique_ptr<encode_session_t>> sessions;
-    while (sessions.size() < TESSERA_MAX_STREAMS) {
+    while (sessions.size() < tessera_encoder_probe_max) {
       auto device = make_encode_device(*disp, encoder, config);
       if (!device) {
         break;
@@ -3070,7 +3073,7 @@ namespace video {
       sessions.push_back(std::move(session));
     }
     tessera_encoder_session_count = static_cast<int>(std::max<std::size_t>(sessions.size(), 1));
-    BOOST_LOG(info) << "Multistream: "sv << tessera_encoder_session_count.load() << " concurrent encoder sessions available (of "sv << TESSERA_MAX_STREAMS << " tried)"sv;
+    BOOST_LOG(info) << "Multistream: "sv << tessera_encoder_session_count.load() << " concurrent encoder sessions available (of "sv << tessera_encoder_probe_max << " tried)"sv;
   }
 
   /**

@@ -1386,8 +1386,8 @@ namespace nvhttp {
       response->close_connection_after_response = true;
 
       if (revert_display_configuration) {
+        tessera::host::revert_displays();  // [fork] Tessera: before Sunshine's own, which knows nothing of its displays
         display_device::revert_configuration();
-        tessera::host::revert_displays();  // [fork] Tessera
       }
     });
 
@@ -1419,8 +1419,23 @@ namespace nvhttp {
     host_audio = util::from_view(get_arg(args, "localAudioPlayMode"));
     auto launch_session = make_launch_session(host_audio, args);
 
-    // [fork] Tessera: the client's display list, if any (protocol/multistream.md section 2)
-    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""));
+    // [fork] Tessera: the client's role and displays (protocol/multistream.md sections 2 and 2b)
+    if (auto refused = tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""))) {
+      tree.put("root.<xmlattr>.status_code", 503);
+      tree.put("root.<xmlattr>.status_message", *refused);
+      tree.put("root.gamesession", 0);
+
+      return;
+    }
+    // [fork] Tessera: a client that joins doesn't take the host's sound
+    if (tessera::host::keeps_host_audio(*launch_session)) {
+      host_audio = true;
+      launch_session->host_audio = true;
+    }
+    // [fork] Tessera: whatever fails from here on, the client's displays go
+    auto tessera_abandon = util::fail_guard([&launch_session]() {
+      tessera::host::abandon_launch(*launch_session);
+    });
 
     if (rtsp_stream::session_count() == 0) {
       // The display should be restored in case something fails as there are no other sessions.
@@ -1429,8 +1444,8 @@ namespace nvhttp {
       // We want to prepare display only if there are no active sessions at
       // the moment. This should be done before probing encoders as it could
       // change the active displays.
-      // [fork] Tessera: multistream sessions arrange their own displays
-      if (!tessera::host::is_multistream(*launch_session)) {
+      // [fork] Tessera: sessions with displays of their own, and joined clients, leave Sunshine's display settings alone
+      if (tessera::host::applies_display_settings(*launch_session)) {
         display_device::configure_display(config::video, *launch_session);
       }
 
@@ -1486,6 +1501,7 @@ namespace nvhttp {
 
     // Stream was started successfully, we will revert the config when the app or session terminates
     revert_display_configuration = false;
+    tessera_abandon.disable();  // [fork] Tessera
   }
 
   /**
@@ -1541,15 +1557,32 @@ namespace nvhttp {
     }
     const auto launch_session = make_launch_session(host_audio, args);
 
-    // [fork] Tessera: the client's display list, if any (protocol/multistream.md section 2)
-    tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""));
+    // [fork] Tessera: the client's role and displays (protocol/multistream.md sections 2 and 2b)
+    if (auto refused = tessera::host::plan_launch(*launch_session, get_arg(args, TESSERA_LAUNCH_ARG_VERSION, ""), get_arg(args, TESSERA_LAUNCH_ARG_DISPLAYS, ""), get_arg(args, TESSERA_LAUNCH_ARG_BLANK, ""), get_arg(args, TESSERA_LAUNCH_ARG_LOCK, ""))) {
+      tree.put("root.resume", 0);
+      tree.put("root.<xmlattr>.status_code", 503);
+      tree.put("root.<xmlattr>.status_message", *refused);
+
+      return;
+    }
+    // [fork] Tessera: a client that joins doesn't take the host's sound
+    if (tessera::host::keeps_host_audio(*launch_session)) {
+      if (no_active_sessions) {
+        host_audio = true;
+      }
+      launch_session->host_audio = true;
+    }
+    // [fork] Tessera: whatever fails from here on, the client's displays go
+    auto tessera_abandon = util::fail_guard([&launch_session]() {
+      tessera::host::abandon_launch(*launch_session);
+    });
 
     if (no_active_sessions) {
       // We want to prepare display only if there are no active sessions at
       // the moment. This should be done before probing encoders as it could
       // change the active displays.
-      // [fork] Tessera: multistream sessions arrange their own displays
-      if (!tessera::host::is_multistream(*launch_session)) {
+      // [fork] Tessera: sessions with displays of their own, and joined clients, leave Sunshine's display settings alone
+      if (tessera::host::applies_display_settings(*launch_session)) {
         display_device::configure_display(config::video, *launch_session);
       }
 
@@ -1591,6 +1624,7 @@ namespace nvhttp {
     tessera::host::add_launch_reply(*launch_session, tree);  // [fork] Tessera
 
     rtsp_stream::launch_session_raise(launch_session);
+    tessera_abandon.disable();  // [fork] Tessera
   }
 
   /**
@@ -1621,8 +1655,8 @@ namespace nvhttp {
     }
 
     // The config needs to be reverted regardless of whether "proc::proc.terminate()" was called or not.
+    tessera::host::revert_displays();  // [fork] Tessera: before Sunshine's own, which knows nothing of its displays
     display_device::revert_configuration();
-    tessera::host::revert_displays();  // [fork] Tessera
   }
 
   /**

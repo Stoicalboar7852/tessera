@@ -78,6 +78,35 @@ const config = ref(props.config)
       <input type="number" min="0" max="60" class="form-control" id="tessera_local_user_minutes" placeholder="5" v-model="config.tessera_local_user_minutes" />
       <div class="form-text">{{ $t("config.tessera_local_user_minutes_desc") }}</div>
     </div>
+
+    <!--tessera_input_policy (Phase 5)-->
+    <div class="mb-3">
+      <label for="tessera_input_policy" class="form-label">{{ $t("config.tessera_input_policy") }}</label>
+      <select id="tessera_input_policy" class="form-select" v-model="config.tessera_input_policy">
+        <option value="shared">{{ $t("config.tessera_input_policy_shared") }}</option>
+        <option value="confined">{{ $t("config.tessera_input_policy_confined") }}</option>
+      </select>
+      <div class="form-text">{{ $t("config.tessera_input_policy_desc") }}</div>
+    </div>
+
+    <!--tessera_join_placement (Phase 5)-->
+    <div class="mb-3">
+      <label for="tessera_join_placement" class="form-label">{{ $t("config.tessera_join_placement") }}</label>
+      <select id="tessera_join_placement" class="form-select" v-model="config.tessera_join_placement">
+        <option value="right">{{ $t("config.tessera_join_placement_right") }}</option>
+        <option value="left">{{ $t("config.tessera_join_placement_left") }}</option>
+        <option value="below">{{ $t("config.tessera_join_placement_below") }}</option>
+      </select>
+      <div class="form-text">{{ $t("config.tessera_join_placement_desc") }}</div>
+    </div>
+
+    <!--tessera_join_audio (Phase 5)-->
+    <Checkbox class="mb-3"
+              id="tessera_join_audio"
+              locale-prefix="config"
+              v-model="config.tessera_join_audio"
+              default="false"
+    ></Checkbox>
   </template>
 </template>
 

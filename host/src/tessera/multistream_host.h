@@ -6,6 +6,7 @@
 
 // standard includes
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@
 #include "tessera/blanking.h"
 #include "tessera/multistream.h"
 #include "tessera/protocol.h"
+#include "tessera/session_arbiter.h"
 
 namespace rtsp_stream {
   struct launch_session_t;
@@ -35,7 +37,7 @@ namespace config {
 namespace tessera::host {
 
   /**
-   * @brief One stream of a multistream session.
+   * @brief One stream of a session that captures displays of its own.
    */
   struct stream_plan_t {
     multistream::client_display_t client;  ///< The client monitor it shows.
@@ -44,32 +46,56 @@ namespace tessera::host {
   };
 
   /**
-   * @brief What the host decided for a launch request with a display list.
+   * @brief What the host decided for a launch or resume request.
    */
   struct launch_plan_t {
     std::size_t requested = 0;  ///< Displays the client asked for.
-    std::vector<stream_plan_t> streams;  ///< Two or more for a multistream session, otherwise empty.
+    /// The streams, when the session captures displays of its own: two or more for a multistream session, one for a
+    /// joined client's single display (Phase 5); empty for an ordinary session.
+    std::vector<stream_plan_t> streams;
     tessera_reason_e reason = TESSERA_REASON_NONE;  ///< Why the session got fewer streams than requested.
     bool display_list = false;  ///< The client sent a display list; the reply carries TesseraStreams.
     bool host_control = false;  ///< The client sent tmsblank or tmslock; the reply carries TesseraBlank and TesseraLock.
     blanking::decision_t blank;  ///< Phase 4: the host's monitors off.
     blanking::decision_t lock;  ///< Phase 4: the host's keyboard and mouse locked.
+
+    // Phase 5 (docs/phase-5-design.md)
+    std::string client_id;  ///< The client, from its certificate.
+    std::string client_name;  ///< Its pairing name.
+    std::uint64_t generation = 0;  ///< This launch of the client; a newer launch of the same client takes over.
+    arbiter::role_e role = arbiter::role_e::primary;
+    arbiter::join_reason_e join_reason = arbiter::join_reason_e::none;
+    std::vector<std::string> names;  ///< The Windows names of the displays it streams, in stream order.
+    bool confined = false;  ///< tessera_input_policy = confined applies to this client.
   };
 
   /// Adds the multistream capability to the /serverinfo reply.
   void add_serverinfo(boost::property_tree::ptree &tree);
 
   /**
-   * @brief Reads the display list of a /launch or /resume request (`tmsv`, `tmsd`), decides how many streams the
-   *        session gets and which display each captures. Requests without a display list stay ordinary sessions.
-   *        Also decides whether the host's monitors go off and its input is locked (`tmsblank`, `tmslock`, Phase 4).
+   * @brief Phase 5: a client arrives (/launch or /resume). Decides its role, reads its display list (`tmsv`, `tmsd`),
+   *        gives it its displays (its own virtual displays if it joins), and decides whether the host's monitors go off
+   *        and its input is locked (`tmsblank`, `tmslock`, Phase 4; the primary client only).
    * @param launch_session The session; gets the plan.
    * @param version `tmsv`.
    * @param displays `tmsd`.
    * @param blank `tmsblank`.
    * @param lock `tmslock`.
+   * @return Why the client is refused (no encoder session left), or nullopt. A refused client leaves nothing behind.
    */
-  void plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays, std::string_view blank, std::string_view lock);
+  std::optional<std::string> plan_launch(rtsp_stream::launch_session_t &launch_session, std::string_view version, std::string_view displays, std::string_view blank, std::string_view lock);
+
+  /**
+   * @brief Phase 5: the launch or resume failed after plan_launch (or its client never connected): the client is gone,
+   *        or, if it had returned within its grace period, lost again.
+   */
+  void abandon_launch(const rtsp_stream::launch_session_t &launch_session);
+
+  /// Phase 5: Sunshine's own display settings apply (the primary client of an ordinary session only).
+  bool applies_display_settings(const rtsp_stream::launch_session_t &launch_session);
+
+  /// Phase 5: a joined client doesn't switch the host's sound to itself (unless tessera_join_audio).
+  bool keeps_host_audio(const rtsp_stream::launch_session_t &launch_session);
 
   /**
    * @brief Phase 4: the display settings for an ordinary session (Sunshine's own display configuration). If the session
@@ -82,30 +108,30 @@ namespace tessera::host {
    */
   const config::video_t &display_config_for(const config::video_t &configured, const rtsp_stream::launch_session_t &launch_session, config::video_t &storage);
 
-  /// Phase 4: the session locks the host's keyboard and mouse while it streams.
-  bool locks_input(const rtsp_stream::launch_session_t &launch_session);
+  /// Phase 5: the displays a confined client's mouse stays on; empty if it isn't confined.
+  std::vector<std::string> confined_displays(const launch_plan_t *plan);
 
-  /// Phase 4: a session started streaming; locks the host's keyboard and mouse if it asked to.
-  void streaming_started(bool lock_input);
-
-  /// Phase 4: no session streams any more; ends the input lock at once.
-  void streaming_stopped();
-
-  /// Removes the app's virtual displays and restores the host's topology (where Sunshine reverts its display setup).
-  void revert_displays();
+  /// Phase 5: a session started streaming. Locks the host's keyboard and mouse if it asked to (Phase 4).
+  void session_started(const launch_plan_t *plan);
 
   /**
-   * @brief The last streaming session ended while the app keeps running (where Sunshine keeps its display setup).
-   *
-   * Removes the virtual displays at once if the user ended the stream, or after a minute if the connection was lost
-   * and no client resumed on them. A client that resumes gets them again (or new ones for other monitors).
-   *
+   * @brief Phase 5: a session ended. Its lock ends; its client's displays go now if the user ended the stream, or
+   *        after a minute if the connection was lost and the client doesn't return. Other clients are unaffected.
+   * @param plan The session's plan (none for sessions that didn't go through plan_launch).
    * @param client_quit The client's disconnect carried TESSERA_DISCONNECT_QUIT.
    */
-  void release_displays(bool client_quit);
+  void session_ended(const launch_plan_t *plan, bool client_quit);
+
+  /// Removes every client's virtual displays and restores the host's topology (where Sunshine reverts its display
+  /// setup: call before display_device::revert_configuration). Forgets the clients.
+  void revert_displays();
+
+  /// Phase 5: the host's state for the web UI (JSON).
+  std::string status_json();
 
   /// Adds TesseraStreams / TesseraReason to the launch or resume reply if the request had a display list, and
-  /// TesseraBlank / TesseraLock if it had tmsblank or tmslock.
+  /// TesseraBlank / TesseraLock if it had tmsblank or tmslock; with either, TesseraRole, TesseraJoinReason and
+  /// TesseraNames (Phase 5).
   void add_launch_reply(const rtsp_stream::launch_session_t &launch_session, boost::property_tree::ptree &tree);
 
   /// Streams in the session: 1 for an ordinary session.

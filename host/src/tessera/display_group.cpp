@@ -1,6 +1,6 @@
 /**
- * @file src/tessera/display_session.cpp
- * @brief [fork] Tessera: the virtual displays of a multistream session.
+ * @file src/tessera/display_group.cpp
+ * @brief [fork] Tessera: one client's virtual displays.
  */
 // platform includes
 #ifndef NOMINMAX
@@ -21,10 +21,9 @@
 #include <tuple>
 
 // local includes
-#include "display_session.h"
+#include "display_group.h"
 #include "src/logging.h"
-#include "tessera/display_topology.h"
-#include "tessera/state_journal.h"
+#include "tessera/display_groups.h"
 #include "tessera/vdd_client.h"
 #include "tessera/win32.h"
 
@@ -34,7 +33,6 @@ namespace tessera::host {
 
   namespace {
     constexpr auto wait_timeout = 10s;
-    constexpr auto settle_time = 1s;  ///< ADR 0006: let Windows finish before anything else changes the displays
 
     /// The GPU the displays render on: Sunshine's adapter_name if set, else the high-performance GPU.
     std::optional<LUID> render_adapter(const std::string &name) {
@@ -101,35 +99,27 @@ namespace tessera::host {
       return std::nullopt;
     }
 
-    display::path_t *find_by_gdi(display::topology_t &topology, const std::string &gdi_name) {
-      const auto it = std::ranges::find(topology.paths, gdi_name, &display::path_t::gdi_name);
-      return it == topology.paths.end() ? nullptr : &*it;
-    }
   }  // namespace
 
-  struct display_session_t::impl_t {
+  struct display_group_t::impl_t {
     std::optional<vdd::vdd_client_t> vdd;
     std::vector<vdd::added_monitor_t> added;
-    display::topology_t original;
-    std::optional<state::state_journal_t> journal;
-    std::string journal_id;
-    bool reverted = false;
-    display::topology_t applied;  ///< Phase 4: the layout applied (to turn the monitors off again).
-    int reblanks = 0;  ///< Phase 4: how often Windows turned a monitor on and the session turned it off again.
+    bool removed = false;
   };
 
-  display_session_t::display_session_t():
+  display_group_t::display_group_t():
       impl_ {std::make_unique<impl_t>()} {
   }
 
-  display_session_t::~display_session_t() {
-    revert();
+  display_group_t::~display_group_t() {
+    remove();
   }
 
-  result_t<std::shared_ptr<display_session_t>> display_session_t::create(const std::vector<multistream::client_display_t> &clients, const options_t &options) {
-    std::shared_ptr<display_session_t> session {new display_session_t()};
-    auto &impl = *session->impl_;
-    session->clients_ = clients;
+  result_t<std::unique_ptr<display_group_t>> display_group_t::create(const std::vector<multistream::client_display_t> &clients, const options_t &options) {
+    std::unique_ptr<display_group_t> group {new display_group_t()};
+    auto &impl = *group->impl_;
+    group->clients_ = clients;
+    group->names_ = groups::display_names(options.label, multistream::layout(clients));
 
     auto vdd = vdd::vdd_client_t::open();
     if (!vdd) {
@@ -144,23 +134,6 @@ namespace tessera::host {
     } else {
       BOOST_LOG(warning) << "Multistream: render adapter not found; Windows chooses"sv;
     }
-
-    // Journal the topology without the new displays: that is what a crash restore must bring back
-    auto original = display::capture();
-    if (!original) {
-      return original.error();
-    }
-    impl.original = std::move(original).value();
-    auto journal_path = state::state_journal_t::default_path();
-    if (!journal_path) {
-      return journal_path.error();
-    }
-    impl.journal.emplace(state::state_journal_t::options_t {journal_path.value()});
-    auto id = impl.journal->begin("display_topology", "tessera-host multistream", display::to_json(impl.original));
-    if (!id) {
-      return id.error();
-    }
-    impl.journal_id = id.value();
 
     // All displays in one request (ADR 0006)
     std::vector<vdd::monitor_spec_t> specs;
@@ -178,7 +151,7 @@ namespace tessera::host {
       spec.refresh_denominator = client.refresh.denominator;
       spec.hdr = client.hdr;
       std::tie(spec.width_mm, spec.height_mm) = multistream::physical_size_mm(client.width, client.height, client.dpi);
-      spec.name = win32::to_wide((options.client_name.empty() ? "Client"s : options.client_name).substr(0, 24) + '-' + std::to_string(i + 1));
+      spec.name = win32::to_wide(group->names_[i]);
       specs.push_back(std::move(spec));
     }
     auto added = impl.vdd->add(specs);
@@ -187,19 +160,19 @@ namespace tessera::host {
     }
     for (auto &result : added.value()) {
       if (!result) {
-        return result.error();
+        return result.error();  // the destructor removes those already added
       }
       impl.added.push_back(result.value());
     }
 
     // Wait until Windows has activated them all
     const auto deadline = std::chrono::steady_clock::now() + wait_timeout;
-    session->displays_.assign(clients.size(), {});
+    group->displays_.assign(clients.size(), {});
     while (true) {
       bool all = true;
       for (std::size_t i = 0; i < impl.added.size(); ++i) {
         if (auto name = active_gdi_name(impl.added[i].adapter, impl.added[i].target_id)) {
-          session->displays_[i] = std::move(*name);
+          group->displays_[i] = std::move(*name);
         } else {
           all = false;
         }
@@ -208,132 +181,32 @@ namespace tessera::host {
         break;
       }
       if (std::chrono::steady_clock::now() > deadline) {
-        return make_error(tessera_code_e::timeout, "display_session_t::create", "the virtual displays didn't become active");
+        return make_error(tessera_code_e::timeout, "display_group_t::create", "the virtual displays didn't become active");
       }
       std::this_thread::sleep_for(50ms);
     }
 
-    // The client's layout, to the right of the existing desktop, attached to its rightmost display
-    auto current = display::capture();
-    if (!current) {
-      return current.error();
+    // Their paths, to place them now and to bring them back if something else turns them off
+    auto topology = display::capture();
+    if (!topology) {
+      return topology.error();
     }
-    auto wanted = std::move(current).value();
-    const auto rightmost = std::ranges::max_element(impl.original.paths, {}, [](const display::path_t &p) {
-      return static_cast<std::int64_t>(p.position_x) + p.width;
-    });
-    const auto rects = multistream::layout(clients);
-    const auto leftmost_rect = std::ranges::min_element(rects, {}, &multistream::rect_t::x);
-    const std::int32_t block_x = rightmost == impl.original.paths.end() ? 0 : rightmost->position_x + static_cast<std::int32_t>(rightmost->width);
-    const std::int32_t block_y = rightmost == impl.original.paths.end() ? 0 : rightmost->position_y - leftmost_rect->y;
-
-    for (auto &path : wanted.paths) {
-      // Physical displays keep their place
-      const auto it = std::ranges::find_if(impl.original.paths, [&path](const display::path_t &p) {
-        return p.adapter_path == path.adapter_path && p.target_id == path.target_id;
-      });
-      if (it != impl.original.paths.end()) {
-        path.position_x = it->position_x;
-        path.position_y = it->position_y;
+    for (const auto &gdi : group->displays_) {
+      const auto it = std::ranges::find(topology->paths, gdi, &display::path_t::gdi_name);
+      if (it == topology->paths.end()) {
+        return make_error(tessera_code_e::not_found, "display_group_t::create", "virtual display " + gdi + " not in the topology");
       }
+      group->paths_.push_back(*it);
     }
-    for (std::size_t i = 0; i < rects.size(); ++i) {
-      auto *path = find_by_gdi(wanted, session->displays_[i]);
-      if (!path) {
-        return make_error(tessera_code_e::not_found, "display_session_t::create", "virtual display " + session->displays_[i] + " not in the topology");
-      }
-      path->position_x = block_x + rects[i].x;
-      path->position_y = block_y + rects[i].y;
-    }
-    if (options.make_primary) {
-      // Windows' primary is the display at (0, 0)
-      const auto *first = find_by_gdi(wanted, session->displays_[0]);
-      const auto dx = first->position_x;
-      const auto dy = first->position_y;
-      for (auto &path : wanted.paths) {
-        path.position_x -= dx;
-        path.position_y -= dy;
-      }
-    }
-
-    // Phase 4: the host's own monitors off in the same change, and not remembered by Windows for these monitors
-    display::topology_t applied = wanted;
-    display::restore_options_t apply_options;
-    if (options.blank) {
-      if (auto blanked = blanking::blanked_layout(wanted, session->displays_)) {
-        applied = std::move(blanked).value();
-        apply_options.save_to_database = false;
-      } else {
-        BOOST_LOG(warning) << "Multistream: the host's monitors stay on: "sv << blanked.error().to_string();
-        session->blank_refusal_ = blanking::refusal_e::no_output;
-      }
-    }
-    auto applied_status = display::apply(applied, apply_options);
-    if (!applied_status && !apply_options.save_to_database) {
-      BOOST_LOG(warning) << "Multistream: turning the host's monitors off failed, so they stay on: "sv << applied_status.error().to_string();
-      session->blank_refusal_ = blanking::refusal_e::failed;
-      applied = wanted;
-      apply_options = {};
-      applied_status = display::apply(applied, apply_options);
-    }
-    if (!applied_status) {
-      return applied_status.error();  // the destructor removes the displays and restores the topology
-    }
-    session->blanked_ = options.blank && session->blank_refusal_ == blanking::refusal_e::none;
-    impl.applied = applied;
-    if (auto st = impl.journal->mark_applied(impl.journal_id, display::to_json(applied)); !st) {
-      BOOST_LOG(warning) << "Multistream: journal: "sv << st.error().to_string();
-    }
-    BOOST_LOG(info) << "Multistream: virtual displays ready"sv << (session->blanked_ ? ", the host's monitors off"sv : ""sv) << ":\n"sv
-                    << display::describe(applied);
-
-    std::this_thread::sleep_for(settle_time);
-    return session;
+    return group;
   }
 
-  bool display_session_t::keep_blanked() {
-    // More than this, and the monitor is waking up over and over: leave it on rather than flicker
-    constexpr int max_reblanks = 5;
-
+  void display_group_t::remove() {
     auto &impl = *impl_;
-    if (!blanked_ || impl.reverted) {
-      return false;
-    }
-    auto now = display::capture();
-    if (!now) {
-      BOOST_LOG(warning) << "Multistream: can't read the display topology: "sv << now.error().to_string();
-      return true;
-    }
-    switch (blanking::check_blanked(impl.applied, *now)) {
-      case blanking::watch_e::held:
-        return true;
-      case blanking::watch_e::released:
-        BOOST_LOG(info) << "Multistream: the display layout was changed outside the host; the host's monitors stay as they are"sv;
-        blanked_ = false;
-        return false;
-      case blanking::watch_e::reblank:
-        break;
-    }
-    if (++impl.reblanks > max_reblanks) {
-      BOOST_LOG(warning) << "Multistream: Windows keeps turning the host's monitors on; leaving them on"sv;
-      blanked_ = false;
-      return false;
-    }
-    BOOST_LOG(info) << "Multistream: Windows turned a monitor on by itself; turning it off again ("sv << impl.reblanks << " of "sv << max_reblanks << ')';
-    display::restore_options_t options;
-    options.save_to_database = false;
-    if (auto st = display::apply(impl.applied, options); !st) {
-      BOOST_LOG(warning) << "Multistream: turning the monitor off again failed: "sv << st.error().to_string();
-    }
-    return true;
-  }
-
-  void display_session_t::revert() {
-    auto &impl = *impl_;
-    if (impl.reverted) {
+    if (impl.removed) {
       return;
     }
-    impl.reverted = true;
+    impl.removed = true;
 
     if (impl.vdd && !impl.added.empty()) {
       std::vector<vdd::monitor_id_t> ids;
@@ -350,27 +223,7 @@ namespace tessera::host {
         std::this_thread::sleep_for(50ms);
       }
     }
-
-    // Windows usually brings back the saved layout for the remaining monitors by itself; only change it if not
-    if (!impl.original.paths.empty()) {
-      auto current = display::capture();
-      if (current && !display::compare(impl.original, current.value()).empty()) {
-        std::this_thread::sleep_for(settle_time);
-        if (auto st = display::apply(impl.original); !st) {
-          BOOST_LOG(error) << "Multistream: restoring the display topology failed: "sv << st.error().to_string();
-          if (auto fallback = display::apply_database_current(); !fallback) {
-            BOOST_LOG(error) << "Multistream: fallback failed: "sv << fallback.error().to_string();
-          }
-        }
-      }
-    }
-    if (impl.journal && !impl.journal_id.empty()) {
-      if (auto st = impl.journal->remove(impl.journal_id); !st) {
-        BOOST_LOG(warning) << "Multistream: journal entry kept: "sv << st.error().to_string();
-      }
-    }
-    impl.vdd.reset();
-    BOOST_LOG(info) << "Multistream: virtual displays removed"sv;
+    impl.vdd.reset();  // anything the remove request missed goes with the handle
   }
 
 }  // namespace tessera::host

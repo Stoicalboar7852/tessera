@@ -93,6 +93,13 @@ namespace input {
    */
   void tessera_attach_stream(std::shared_ptr<input_t> &input, int stream, safe::mail_t mail);
 
+  /**
+   * @brief [fork] Tessera: Phase 5, keeps the client's relative mouse movement on its own displays
+   *        (tessera_input_policy = confined).
+   * @param displays \\.\DISPLAYn of the client's displays.
+   */
+  void tessera_confine(std::shared_ptr<input_t> &input, std::vector<std::string> displays);
+
 #ifdef SUNSHINE_TESTS
   namespace testing {
     /**

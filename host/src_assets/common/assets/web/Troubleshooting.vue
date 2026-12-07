@@ -345,6 +345,30 @@
         </section>
       </div>
     </div>
+    <!-- [fork] Tessera: Phase 5, who uses the host -->
+    <div class="card my-4" v-if="platform === 'windows' && tesseraStatus">
+      <div class="card-body">
+        <h2 id="tessera_status">{{ $t('troubleshooting.tessera_status') }}</h2>
+        <p>
+          {{ $t('troubleshooting.tessera_state_' + tesseraStatus.state.replaceAll('-', '_')) }}
+          · {{ $t('troubleshooting.tessera_input_policy_' + tesseraStatus.input_policy) }}
+        </p>
+        <ul class="list-group" v-if="tesseraStatus.clients.length">
+          <li class="list-group-item" v-for="(client, i) in tesseraStatus.clients" :key="i">
+            <strong>{{ client.label || $t('troubleshooting.tessera_client') }}</strong>
+            <span class="badge ms-2" :class="client.role === 'primary' ? 'bg-primary' : 'bg-secondary'">
+              {{ $t('troubleshooting.tessera_role_' + client.role) }}
+            </span>
+            <span class="badge bg-warning text-dark ms-2" v-if="client.lost">{{ $t('troubleshooting.tessera_lost') }}</span>
+            <div class="small text-muted" v-if="client.reason">
+              {{ $t('troubleshooting.tessera_reason_' + client.reason.replaceAll('-', '_')) }}
+            </div>
+            <div class="small" v-if="client.names.length">{{ client.names.join(', ') }}</div>
+          </li>
+        </ul>
+        <p class="mb-0 text-muted" v-else>{{ $t('troubleshooting.tessera_no_clients') }}</p>
+      </div>
+    </div>
     <!-- Force Close App -->
     <div class="card my-4">
       <div class="card-body">
@@ -585,6 +609,7 @@
       },
       data() {
         return {
+          tesseraStatus: null,  // [fork] Tessera: Phase 5
           clients: [],
           closeAppPressed: false,
           closeAppStatus: null,
@@ -832,7 +857,9 @@
         this.logInterval = setInterval(() => {
           this.refreshLogs();
           if (this.platform) this.refreshPermissions();
+          if (this.platform === 'windows') this.refreshTesseraStatus();  // [fork] Tessera
         }, 5000);
+        this.refreshTesseraStatus();  // [fork] Tessera
         this.refreshLogs();
         this.refreshClients();
       },
@@ -841,6 +868,16 @@
         if (this._logsCopyTimeout) clearTimeout(this._logsCopyTimeout);
       },
       methods: {
+        /** [fork] Tessera: Phase 5, the connected clients and their roles. */
+        async refreshTesseraStatus() {
+          try {
+            const response = await fetch('./api/tessera/status');
+            if (!response.ok) return;
+            this.tesseraStatus = await response.json();
+          } catch (error) {
+            this.tesseraStatus = null;
+          }
+        },
         /** Refresh the current platform's permission status. */
         async refreshPermissions() {
           try {

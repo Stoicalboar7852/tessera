@@ -417,6 +417,9 @@ namespace config {
     std::string blank_monitors = "off";  ///< Phase 4: the host's monitors off while streaming: "off" (when the client asks), "on" (also for clients that don't say), "never".
     std::string lock_input = "off";  ///< Phase 4: the host's keyboard and mouse locked while streaming; values as blank_monitors.
     int local_user_minutes = 5;  ///< Phase 4: physical input this recent means someone uses the PC, so neither happens (0: never).
+    std::string input_policy = "shared";  ///< Phase 5: "shared" (every client drives the desktop) or "confined" (a joined client's mouse stays on its own displays).
+    std::string join_placement = "right";  ///< Phase 5: where a joined client's displays go: "right", "left" or "below".
+    bool join_audio = false;  ///< Phase 5: a joined client may switch the host's sound to itself ("Mute host PC speakers").
   };
 
   extern video_t video;

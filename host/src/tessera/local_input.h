@@ -18,11 +18,12 @@ namespace tessera::host::local_input {
   void stop();
 
   /**
-   * @brief Someone uses the PC: physical keyboard or mouse input within `tessera_local_user_minutes` while the
-   *        console session is unlocked (brief F3/F4).
+   * @brief Someone uses the PC: physical keyboard, mouse or game controller input within `tessera_local_user_minutes`
+   *        while the console session is unlocked (brief F3/F4).
+   * @param log Write the reading to the log.
    * @return false if the check is off (0 minutes).
    */
-  bool local_user_active();
+  bool local_user_active(bool log = true);
 
   /**
    * @brief The host's own virtual keyboard or mouse exists (libvirtualhid's driver). The client's input then arrives

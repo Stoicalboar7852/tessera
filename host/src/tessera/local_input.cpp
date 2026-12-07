@@ -1,6 +1,7 @@
 /**
  * @file src/tessera/local_input.cpp
- * @brief [fork] Tessera: Phase 4, whether someone uses the PC, and the lock on its own keyboard and mouse.
+ * @brief [fork] Tessera: Phase 4, whether someone uses the PC, and the lock on its own keyboard and mouse; from
+ *        Phase 5 its game controllers count too.
  */
 // platform includes
 #ifndef NOMINMAX
@@ -10,6 +11,10 @@
   #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <cfgmgr32.h>
+#include <winternl.h>  // NTSTATUS, for hidpi.h
+#include <hidusage.h>  // before hidpi.h, which uses it
+#include <hidpi.h>
 #include <wtsapi32.h>
 
 // standard includes
@@ -55,7 +60,15 @@ namespace tessera::host::local_input {
     HHOOK keyboard_hook = nullptr;  ///< WH_KEYBOARD_LL while locked.
     HHOOK mouse_hook = nullptr;  ///< WH_MOUSE_LL while locked.
     input_lock::modifiers_t held;  ///< Physical modifiers, for the emergency combination.
-    std::unordered_map<HANDLE, bool> physical_devices;  ///< Raw Input device -> someone's keyboard or mouse.
+    /// A Raw Input device as the input thread knows it.
+    struct device_t {
+      bool physical = false;  ///< Someone's keyboard, mouse or controller (not the host's own virtual ones).
+      std::vector<BYTE> preparsed;  ///< A controller's HID report description.
+      std::vector<HIDP_VALUE_CAPS> axes;  ///< A controller's axes and hat switch.
+      std::vector<double> baseline;  ///< A controller's axes when it last counted.
+    };
+
+    std::unordered_map<HANDLE, device_t> devices;  ///< Raw Input device -> what it is.
 
     /// Milliseconds on the steady clock.
     std::int64_t now_ms() {
@@ -76,23 +89,148 @@ namespace tessera::host::local_input {
       return win32::to_utf8(name);
     }
 
+    /// Phase 5: the device's instance ID and hardware IDs, then its parent's, up to the root.
+    std::vector<std::string> device_tree(const std::string &interface_path) {
+      std::vector<std::string> tree;
+      auto id = win32::to_wide(input_lock::instance_id_from_interface(interface_path));
+      DEVINST node = 0;
+      if (id.empty() || CM_Locate_DevNodeW(&node, id.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) {
+        return tree;
+      }
+      for (int depth = 0; depth < 16; ++depth) {
+        std::array<wchar_t, MAX_DEVICE_ID_LEN + 1> instance {};
+        if (CM_Get_Device_IDW(node, instance.data(), static_cast<ULONG>(instance.size()), 0) == CR_SUCCESS) {
+          tree.push_back(win32::to_utf8(instance.data()));
+        }
+        std::array<wchar_t, 1024> hardware_ids {};
+        ULONG bytes = static_cast<ULONG>(hardware_ids.size() * sizeof(wchar_t));
+        if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_HARDWAREID, nullptr, hardware_ids.data(), &bytes, 0) == CR_SUCCESS) {
+          // A list of strings, each ended by a null, the list by another
+          for (const wchar_t *p = hardware_ids.data(); *p && p < hardware_ids.data() + hardware_ids.size(); p += wcslen(p) + 1) {
+            tree.push_back(win32::to_utf8(p));
+          }
+        }
+        DEVINST parent = 0;
+        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) {
+          break;
+        }
+        node = parent;
+      }
+      return tree;
+    }
+
+    /// What a device is: for a controller, also how to read its reports.
+    device_t describe(HANDLE handle, DWORD type) {
+      device_t device;
+      const auto name = device_name(handle);
+      device.physical = input_lock::is_physical_input(true, name);
+      if (type != RIM_TYPEHID || !device.physical) {
+        return device;
+      }
+      // Phase 5: a game controller; the host's virtual pads (ViGEmBus, libvirtualhid) belong to their own device trees
+      if (input_lock::is_virtual_device_tree(device_tree(name))) {
+        device.physical = false;
+        return device;
+      }
+      UINT size = 0;
+      if (GetRawInputDeviceInfoW(handle, RIDI_PREPARSEDDATA, nullptr, &size) != 0 || size == 0) {
+        device.physical = false;
+        return device;
+      }
+      device.preparsed.resize(size);
+      if (GetRawInputDeviceInfoW(handle, RIDI_PREPARSEDDATA, device.preparsed.data(), &size) == static_cast<UINT>(-1)) {
+        device.physical = false;
+        return device;
+      }
+      const auto preparsed = reinterpret_cast<PHIDP_PREPARSED_DATA>(device.preparsed.data());
+      HIDP_CAPS caps {};
+      if (HidP_GetCaps(preparsed, &caps) != HIDP_STATUS_SUCCESS) {
+        device.physical = false;
+        return device;
+      }
+      std::vector<HIDP_VALUE_CAPS> values(caps.NumberInputValueCaps);
+      USHORT count = caps.NumberInputValueCaps;
+      if (count > 0 && HidP_GetValueCaps(HidP_Input, values.data(), &count, preparsed) == HIDP_STATUS_SUCCESS) {
+        values.resize(count);
+        for (const auto &value : values) {
+          // X, Y, Z, Rx, Ry, Rz, slider, dial and the hat switch of the generic desktop page
+          const USAGE usage = value.IsRange ? value.Range.UsageMin : value.NotRange.Usage;
+          if (value.UsagePage == HID_USAGE_PAGE_GENERIC && !value.IsRange && usage >= HID_USAGE_GENERIC_X && usage <= HID_USAGE_GENERIC_HATSWITCH &&
+              value.LogicalMax > value.LogicalMin) {
+            device.axes.push_back(value);
+          }
+        }
+      }
+      return device;
+    }
+
+    /// Phase 5: one HID report of a controller, normalised.
+    input_lock::controller_report_t read_report(device_t &device, BYTE *report, ULONG length) {
+      input_lock::controller_report_t result;
+      const auto preparsed = reinterpret_cast<PHIDP_PREPARSED_DATA>(device.preparsed.data());
+      std::array<USAGE, 128> pressed {};
+      ULONG count = static_cast<ULONG>(pressed.size());
+      if (HidP_GetUsages(HidP_Input, HID_USAGE_PAGE_BUTTON, 0, pressed.data(), &count, preparsed, reinterpret_cast<PCHAR>(report), length) == HIDP_STATUS_SUCCESS) {
+        result.buttons_down = count;
+      }
+      for (const auto &axis : device.axes) {
+        ULONG raw = 0;
+        if (HidP_GetUsageValue(HidP_Input, axis.UsagePage, 0, axis.NotRange.Usage, &raw, preparsed, reinterpret_cast<PCHAR>(report), length) != HIDP_STATUS_SUCCESS) {
+          continue;
+        }
+        std::int64_t value = raw;
+        if (axis.LogicalMin < 0 && axis.BitSize > 0 && axis.BitSize < 32 && (raw & (1UL << (axis.BitSize - 1)))) {
+          value -= std::int64_t {1} << axis.BitSize;  // Signed field
+        }
+        if (axis.NotRange.Usage == HID_USAGE_GENERIC_HATSWITCH) {
+          // Outside its range it points nowhere
+          result.hat_neutral = value < axis.LogicalMin || value > axis.LogicalMax;
+          continue;
+        }
+        result.axes.push_back(static_cast<double>(value - axis.LogicalMin) / static_cast<double>(axis.LogicalMax - axis.LogicalMin));
+      }
+      return result;
+    }
+
     /// Notes the time of physical input; injected input and the host's virtual devices don't count.
     void on_raw_input(HRAWINPUT handle) {
       RAWINPUTHEADER header {};
       UINT size = sizeof(header);
-      if (GetRawInputData(handle, RID_HEADER, &header, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) {
+      if (GetRawInputData(handle, RID_HEADER, &header, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1) || header.hDevice == nullptr) {
         return;
       }
-      bool physical = false;
-      if (header.hDevice != nullptr) {
-        auto it = physical_devices.find(header.hDevice);
-        if (it == physical_devices.end()) {
-          it = physical_devices.emplace(header.hDevice, input_lock::is_physical_input(true, device_name(header.hDevice))).first;
-        }
-        physical = it->second;
+      auto it = devices.find(header.hDevice);
+      if (it == devices.end()) {
+        it = devices.emplace(header.hDevice, describe(header.hDevice, header.dwType)).first;
       }
-      if (physical) {
+      auto &device = it->second;
+      if (!device.physical) {
+        return;
+      }
+      if (header.dwType != RIM_TYPEHID) {
         last_physical_ms.store(now_ms(), std::memory_order_relaxed);
+        return;
+      }
+
+      // Phase 5: a controller sends reports all the time; only a button, the d-pad or a stick moved counts
+      size = 0;
+      if (GetRawInputData(handle, RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER)) != 0 || size == 0) {
+        return;
+      }
+      std::vector<BYTE> buffer(size);
+      if (GetRawInputData(handle, RID_INPUT, buffer.data(), &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) {
+        return;
+      }
+      auto *input = reinterpret_cast<RAWINPUT *>(buffer.data());
+      const auto report_size = input->data.hid.dwSizeHid;
+      for (DWORD i = 0; i < input->data.hid.dwCount && report_size > 0; ++i) {
+        BYTE *report = input->data.hid.bRawData + static_cast<std::size_t>(i) * report_size;
+        if (report + report_size > buffer.data() + buffer.size()) {
+          break;
+        }
+        if (input_lock::controller_used(device.baseline, read_report(device, report, report_size))) {
+          last_physical_ms.store(now_ms(), std::memory_order_relaxed);
+        }
       }
     }
 
@@ -202,7 +340,7 @@ namespace tessera::host::local_input {
           on_raw_input(reinterpret_cast<HRAWINPUT>(lparam));
           break;  // DefWindowProc cleans up
         case WM_INPUT_DEVICE_CHANGE:
-          physical_devices.erase(reinterpret_cast<HANDLE>(lparam));
+          devices.erase(reinterpret_cast<HANDLE>(lparam));
           return 0;
         case WM_TIMER:
           if (wparam == rehook_timer && hooks_dropping.load()) {
@@ -247,11 +385,15 @@ namespace tessera::host::local_input {
         return;
       }
 
-      // Keyboards and mice, also while another window has the focus
-      std::array<RAWINPUTDEVICE, 2> devices {};
-      devices[0] = {0x01, 0x06, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
-      devices[1] = {0x01, 0x02, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
-      if (!RegisterRawInputDevices(devices.data(), static_cast<UINT>(devices.size()), sizeof(RAWINPUTDEVICE))) {
+      // Keyboards and mice, and from Phase 5 joysticks, gamepads and multi-axis controllers, also while another
+      // window has the focus
+      std::array<RAWINPUTDEVICE, 5> usages {};
+      usages[0] = {HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
+      usages[1] = {HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
+      usages[2] = {HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_JOYSTICK, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
+      usages[3] = {HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_GAMEPAD, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
+      usages[4] = {HID_USAGE_PAGE_GENERIC, 0x08 /* multi-axis controller */, RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, window};
+      if (!RegisterRawInputDevices(usages.data(), static_cast<UINT>(usages.size()), sizeof(RAWINPUTDEVICE))) {
         BOOST_LOG(warning) << "Tessera: reading Raw Input failed (error "sv << GetLastError() << "); nobody counts as using the PC"sv;
       }
 
@@ -305,7 +447,7 @@ namespace tessera::host::local_input {
     }
   }
 
-  bool local_user_active() {
+  bool local_user_active(bool log) {
     const int minutes = config::tessera.local_user_minutes;
     if (minutes <= 0) {
       return false;
@@ -316,6 +458,9 @@ namespace tessera::host::local_input {
     }
     const bool locked = console_locked();
     const bool active = input_lock::local_user_active(since, locked, std::chrono::minutes(minutes));
+    if (!log) {
+      return active;
+    }
     BOOST_LOG(info) << "Tessera: local user "sv << (active ? "active"sv : "not active"sv) << " (last physical input "sv
                     << (since ? std::to_string(since->count() / 1000) + " s ago"s : "not seen"s) << ", console "sv
                     << (locked ? "locked"sv : "unlocked"sv) << ')';

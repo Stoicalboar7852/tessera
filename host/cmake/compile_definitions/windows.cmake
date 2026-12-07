@@ -115,5 +115,7 @@ list(PREPEND PLATFORM_LIBRARIES
         wsock32
         tessera_common  # [fork] Tessera
         wtsapi32  # [fork] Tessera: Phase 4, the console's lock state
+        cfgmgr32  # [fork] Tessera: Phase 5, the device tree of a game controller
+        hid  # [fork] Tessera: Phase 5, reading game controllers' reports
         bcrypt  # [fork] Tessera: OpenSSL 4's static libcrypto (BCryptGenRandom)
 )

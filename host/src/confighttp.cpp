@@ -63,8 +63,9 @@
 #include "utility.h"
 #include "uuid.h"
 
-// [fork] Tessera: per-client extension permissions
+// [fork] Tessera: per-client extension permissions, and the connected clients (Phase 5)
 #include "src/tessera/client_permissions.h"
+#include "src/tessera/multistream_host.h"
 
 using namespace std::literals;
 
@@ -1393,6 +1394,24 @@ namespace confighttp {
   }
 
   /**
+   * @brief [fork] Tessera: Phase 5, who uses the host: its state, the connected clients with their roles and display
+   *        names, and the multi-client settings.
+   * @param response The HTTP response object.
+   * @param request The HTTP request object.
+   */
+  void getTesseraStatus(const resp_https_t &response, const req_https_t &request) {
+    if (!authenticate(response, request)) {
+      return;
+    }
+
+    print_req(request);
+
+    nlohmann::json output_tree = nlohmann::json::parse(tessera::host::status_json());
+    output_tree["status"] = true;
+    send_response(response, output_tree);
+  }
+
+  /**
    * @brief [fork] Tessera: allow or refuse multi-display streaming for a paired client.
    * @param response The HTTP response object.
    * @param request The HTTP request object.
@@ -2536,6 +2555,7 @@ namespace confighttp {
     server.resource["^/api/clients/unpair-all$"]["POST"] = unpairAll;
     server.resource["^/api/clients/update$"]["POST"] = updateClient;
     server.resource["^/api/tessera/clients/update$"]["POST"] = updateTesseraClient;  // [fork] Tessera
+    server.resource["^/api/tessera/status$"]["GET"] = getTesseraStatus;  // [fork] Tessera: Phase 5
     server.resource["^/api/config$"]["GET"] = getConfig;
     server.resource["^/api/config$"]["POST"] = saveConfig;
     server.resource["^/api/configLocale$"]["GET"] = getLocale;

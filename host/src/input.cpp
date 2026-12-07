@@ -40,6 +40,7 @@ extern "C" {
 
 // [fork] Tessera: per-stream absolute mouse (protocol/multistream.md section 6)
 #include "tessera/protocol.h"
+#include "src/tessera/desktop.h"  // [fork] Tessera: Phase 5, confined mouse
 
 // Win32 WHEEL_DELTA constant
 #ifndef WHEEL_DELTA
@@ -331,6 +332,7 @@ namespace input {
     // [fork] Tessera multistream: the displays of streams 1 .. n-1 (`touch_port` above is stream 0's)
     std::array<std::optional<safe::mail_raw_t::event_t<input::touch_port_t>>, TESSERA_MAX_STREAMS> tessera_touch_port_events;  ///< Per-stream geometry events.
     std::array<input::touch_port_t, TESSERA_MAX_STREAMS> tessera_touch_ports {};  ///< Latest per-stream geometry.
+    std::unique_ptr<tessera::host::desktop::confinement_t> tessera_confinement;  ///< [fork] Tessera: Phase 5, a confined client's displays.
 
     int32_t accumulated_vscroll_delta {};  ///< Accumulated vscroll delta.
     int32_t accumulated_hscroll_delta {};  ///< Accumulated hscroll delta.
@@ -783,15 +785,20 @@ namespace input {
 
     input->mouse_left_button_timeout = DISABLE_LEFT_BUTTON_DELAY;
     refresh_touch_port(input);
+    int delta_x = util::endian::big(packet->deltaX);
+    int delta_y = util::endian::big(packet->deltaY);
+    if (input->tessera_confinement) {
+      input->tessera_confinement->adjust(delta_x, delta_y);  // [fork] Tessera: Phase 5
+    }
     if (input->touch_port) {
       platf::move_mouse(
         platf_input,
         platform_touch_port(input->touch_port),
-        util::endian::big(packet->deltaX),
-        util::endian::big(packet->deltaY)
+        delta_x,
+        delta_y
       );
     } else {
-      platf::move_mouse(platf_input, util::endian::big(packet->deltaX), util::endian::big(packet->deltaY));
+      platf::move_mouse(platf_input, delta_x, delta_y);
     }
   }
 
@@ -2532,6 +2539,13 @@ namespace input {
     dispatch_input_task([input, stream, mail = std::move(mail)]() {
       input->tessera_touch_port_events[stream] = mail->event<input::touch_port_t>(mail::touch_port);
       input->tessera_touch_ports[stream] = {};
+    });
+  }
+
+  void tessera_confine(std::shared_ptr<input_t> &input, std::vector<std::string> displays) {
+    // On the input task, which reads it
+    dispatch_input_task([input, displays = std::move(displays)]() mutable {
+      input->tessera_confinement = std::make_unique<tessera::host::desktop::confinement_t>(std::move(displays));
     });
   }
 
