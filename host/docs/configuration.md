@@ -1694,6 +1694,81 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### tessera_input_policy
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: how a client that joins (one that connects while another client streams or someone uses the
+            PC) shares the mouse. `shared`: every client drives the whole desktop and the last input wins.
+            `confined`: a joined client's relative mouse movement keeps the cursor on its own displays; the first
+            client and the PC's own mouse aren't confined.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            shared
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_input_policy = confined
+            @endcode</td>
+    </tr>
+</table>
+
+### tessera_join_placement
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: where a joining client's displays go, beside everything already there: `right`, `left` or
+            `below`.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            right
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_join_placement = below
+            @endcode</td>
+    </tr>
+</table>
+
+### tessera_join_audio
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Tessera: whether a joining client may switch the host's sound to itself ("Mute host PC speakers while
+            streaming"). Off: the host's sound stays on the PC while someone else was there first; every client still
+            receives the desktop's sound.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            disabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            tessera_join_audio = enabled
+            @endcode</td>
+    </tr>
+</table>
+
 ## Network
 
 ### upnp

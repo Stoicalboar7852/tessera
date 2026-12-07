@@ -71,6 +71,7 @@ namespace tessera::host {
       bool primary = false;
       std::uint32_t streams = 0;  ///< Encoder sessions its streams use or are about to use.
       bool quitting = false;  ///< It quit the app while other clients stream: its session's end is a quit.
+      std::string name;  ///< Its pairing name, for the web UI.
     };
 
     /**
@@ -310,6 +311,7 @@ namespace tessera::host {
     state.primary = arrival.role == arbiter::role_e::primary;
     state.streams = 0;
     state.quitting = false;
+    state.name = launch_session.client_name;
     const bool joined = arrival.role == arbiter::role_e::joined;
     BOOST_LOG(info) << "Tessera: "sv << (launch_session.client_name.empty() ? "a client"s : launch_session.client_name)
                     << (arrival.returned ? " returns"sv : " arrives"sv) << " as "sv << arbiter::role_token(arrival.role)
@@ -708,6 +710,9 @@ namespace tessera::host {
       }
       if (const auto state = clients.find(client.id); state != clients.end()) {
         entry["streams"] = state->second.streams;
+        if (entry["label"].get<std::string>().empty()) {
+          entry["label"] = state->second.name;  // No displays of its own: its pairing name
+        }
       }
       status["clients"].push_back(std::move(entry));
     }
