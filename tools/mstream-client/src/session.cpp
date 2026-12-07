@@ -403,6 +403,11 @@ namespace mstream {
       }
     }
     while (std::chrono::steady_clock::now() < deadline && !session.has_terminated) {
+      std::error_code ec;
+      if (!options.stop_file.empty() && std::filesystem::exists(options.stop_file, ec)) {
+        report["stopped_by_file"] = true;
+        break;
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 

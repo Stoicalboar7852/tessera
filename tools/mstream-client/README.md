@@ -25,7 +25,8 @@ mstream-client stream --host 127.0.0.1 --displays 1920x1080@60,1920x1080@60 --se
   `--relative-test` moves the mouse far left, right, up and down with relative moves from stream 0's centre and reads
   the host cursor back (client and host on the same PC); `--end` says how the session ends: `cancel` (default:
   disconnect, then `/cancel`), `quit` (disconnect with `TESSERA_DISCONNECT_QUIT`; the app keeps running) or `lost`
-  (the process ends without a disconnect after writing its report, as if the network went away).
+  (the process ends without a disconnect after writing its report, as if the network went away). `--stop-file PATH`
+  ends the session as soon as that file exists (before `--seconds`), so a harness can end each client when it wants.
 
 `--out` gets:
 - `report.json`:

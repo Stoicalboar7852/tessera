@@ -46,6 +46,7 @@ namespace mstream {
     std::string expect_role;  ///< Phase 5: "primary" or "joined"; another role in the reply is an error. Empty: not checked.
     bool relative_test = false;  ///< Phase 5: relative mouse moves far in each direction, reading the host cursor back.
     end_e end = end_e::cancel;
+    std::string stop_file;  ///< The session also ends as soon as this file exists (test harnesses).
     std::string out_dir;
   };
 
