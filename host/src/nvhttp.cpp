@@ -1648,6 +1648,11 @@ namespace nvhttp {
     tree.put("root.cancel", 1);
     tree.put("root.<xmlattr>.status_code", 200);
 
+    // [fork] Tessera: Phase 5, while other clients stream, a client's quit ends only its own stream (ADR 0011)
+    if (auto args = request->parse_query_string(); tessera::host::cancel_alone(last_verified_client_cert, get_arg(args, "uniqueid", ""))) {
+      return;
+    }
+
     rtsp_stream::terminate_sessions();
 
     if (proc::proc.running() > 0) {

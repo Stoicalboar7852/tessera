@@ -122,6 +122,15 @@ namespace tessera::host {
    */
   void session_ended(const launch_plan_t *plan, bool client_quit);
 
+  /**
+   * @brief Phase 5: a client quits the app (/cancel). While other clients stream, only its own stream ends and its
+   *        displays go (a joined client changes nothing that is there; neither does a primary that leaves first).
+   * @param client_cert The client's certificate (PEM).
+   * @param unique_id The ID it sent.
+   * @return true if that was done; false if no other client streams, so the app quits as it always did.
+   */
+  bool cancel_alone(std::string_view client_cert, std::string_view unique_id);
+
   /// Removes every client's virtual displays and restores the host's topology (where Sunshine reverts its display
   /// setup: call before display_device::revert_configuration). Forgets the clients.
   void revert_displays();

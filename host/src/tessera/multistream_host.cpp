@@ -70,6 +70,7 @@ namespace tessera::host {
       bool returned = false;  ///< That launch was a return within the grace period.
       bool primary = false;
       std::uint32_t streams = 0;  ///< Encoder sessions its streams use or are about to use.
+      bool quitting = false;  ///< It quit the app while other clients stream: its session's end is a quit.
     };
 
     /**
@@ -106,13 +107,17 @@ namespace tessera::host {
     }
 
     /// The client's ID: its certificate (paired clients all have one), else the ID it sent.
-    std::string client_id_of(const rtsp_stream::launch_session_t &launch_session) {
-      if (!launch_session.client_cert.empty()) {
-        if (auto hash = crypto::sha256_hex(launch_session.client_cert)) {
+    std::string client_id_of(std::string_view client_cert, std::string_view unique_id) {
+      if (!client_cert.empty()) {
+        if (auto hash = crypto::sha256_hex(client_cert)) {
           return hash.value().substr(0, 16);
         }
       }
-      return "id:"s + launch_session.unique_id;
+      return "id:"s + std::string(unique_id);
+    }
+
+    std::string client_id_of(const rtsp_stream::launch_session_t &launch_session) {
+      return client_id_of(launch_session.client_cert, launch_session.unique_id);
     }
 
     /// Phase 4: checks every few seconds that the primary's monitors stay off, while they are.
@@ -304,6 +309,7 @@ namespace tessera::host {
     state.returned = arrival.returned;
     state.primary = arrival.role == arbiter::role_e::primary;
     state.streams = 0;
+    state.quitting = false;
     const bool joined = arrival.role == arbiter::role_e::joined;
     BOOST_LOG(info) << "Tessera: "sv << (launch_session.client_name.empty() ? "a client"s : launch_session.client_name)
                     << (arrival.returned ? " returns"sv : " arrives"sv) << " as "sv << arbiter::role_token(arrival.role)
@@ -535,6 +541,41 @@ namespace tessera::host {
     displays.release_all();
   }
 
+  bool cancel_alone(std::string_view client_cert, std::string_view unique_id) {
+    if (client_cert.empty()) {
+      return false;
+    }
+    const auto id = client_id_of(client_cert, unique_id);
+    {
+      std::lock_guard lock {host_mutex};
+      if (std::ranges::none_of(arbiter.clients(), [&id](const arbiter::client_t &client) {
+            return client.id != id;
+          })) {
+        return false;  // No other client: the app quits as it always did
+      }
+      if (const auto it = clients.find(id); it != clients.end()) {
+        it->second.quitting = true;
+      }
+    }
+    BOOST_LOG(info) << "Tessera: a client quit the app while other clients stream; ending only its own stream"sv;
+    // Its session ends as a quit (session_ended); not with host_mutex held (lock order)
+    rtsp_stream::terminate_sessions_by_cert(client_cert);
+
+    // Without a session (it was waiting to return, or hadn't started streaming) it goes now
+    bool ordinary_primary = false;
+    {
+      std::lock_guard lock {host_mutex};
+      if (const auto *client = arbiter.find(id)) {
+        ordinary_primary = client->role == arbiter::role_e::primary && !displays.has(id);
+        depart_locked(id);
+      }
+    }
+    if (ordinary_primary) {
+      restore_ordinary_monitors();
+    }
+    return true;
+  }
+
   void session_started(const launch_plan_t *plan) {
     if (!plan) {
       return;
@@ -570,7 +611,7 @@ namespace tessera::host {
         return;  // A newer launch of the client took over (or everything was reverted)
       }
       ordinary_primary = plan->role == arbiter::role_e::primary && plan->streams.empty();
-      if (client_quit) {
+      if (client_quit || it->second.quitting) {
         BOOST_LOG(info) << "Tessera: "sv << (plan->client_name.empty() ? "a client"s : plan->client_name) << " ended the stream"sv;
         depart_locked(plan->client_id);
       } else {
