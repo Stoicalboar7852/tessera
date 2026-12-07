@@ -202,3 +202,49 @@ TEST(InputLock, MouseFilter) {
   EXPECT_TRUE(input_lock::mouse_passes(true));
   EXPECT_FALSE(input_lock::mouse_passes(false));
 }
+
+TEST(InputLock, VirtualDeviceTrees) {
+  // A ViGEmBus pad: the XInput HID child, the pad, then the bus
+  EXPECT_TRUE(input_lock::is_virtual_device_tree({R"(HID\VID_045E&PID_028E&IG_00\3&1)", R"(USB\VID_045E&PID_028E\1)", R"(ROOT\SYSTEM\0001)", R"(Nefarius\ViGEmBus\Gen1)"}));
+  // libvirtualhid's gamepad and its root device
+  EXPECT_TRUE(input_lock::is_virtual_device_tree({R"(HID\VID_054C&PID_09CC\1)", R"(ROOT\LIBVIRTUALHID\0000)"}));
+  EXPECT_TRUE(input_lock::is_virtual_device_tree({R"(SWD\LIBVIRTUALHID_XBOX360\1)"}));
+  EXPECT_TRUE(input_lock::is_virtual_device_tree({R"(HID\VID_1209&PID_0003\1)"}));
+  // A real pad: same IDs as the emulated one, but on a USB hub
+  EXPECT_FALSE(input_lock::is_virtual_device_tree({R"(HID\VID_054C&PID_09CC&MI_03\7&1)", R"(USB\VID_054C&PID_09CC\5&2)", R"(USB\ROOT_HUB30\4&1)", R"(PCI\VEN_8086&DEV_A36D\3&1)"}));
+  EXPECT_FALSE(input_lock::is_virtual_device_tree({}));
+}
+
+TEST(InputLock, InstanceIdFromInterfacePath) {
+  EXPECT_EQ(input_lock::instance_id_from_interface(R"(\\?\HID#VID_045E&PID_02FF&IG_00#3&2b3a3f0&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030})"),
+            R"(HID\VID_045E&PID_02FF&IG_00\3&2b3a3f0&0&0000)");
+  EXPECT_EQ(input_lock::instance_id_from_interface(R"(\??\HID#VID_054C&PID_09CC&MI_03#7&1#{4d1e55b2-f16f-11cf-88cb-001111000030})"),
+            R"(HID\VID_054C&PID_09CC&MI_03\7&1)");
+  EXPECT_EQ(input_lock::instance_id_from_interface("HID#VID_054C#1#{x}"), "");
+  EXPECT_EQ(input_lock::instance_id_from_interface(R"(\\?\HID#VID_054C#1)"), "");
+  EXPECT_EQ(input_lock::instance_id_from_interface(""), "");
+}
+
+TEST(InputLock, ControllerUse) {
+  std::vector<double> baseline;
+  // The first report sets the baseline; a resting pad doesn't count
+  EXPECT_FALSE(input_lock::controller_used(baseline, {{0.5, 0.5, 0.0}, 0, true}));
+  EXPECT_EQ(baseline.size(), 3u);
+  // Noise and drift within the dead zone
+  EXPECT_FALSE(input_lock::controller_used(baseline, {{0.55, 0.45, 0.1}, 0, true}));
+  EXPECT_FALSE(input_lock::controller_used(baseline, {{0.65, 0.5, 0.0}, 0, true}));
+  // A stick pushed
+  EXPECT_TRUE(input_lock::controller_used(baseline, {{0.95, 0.5, 0.0}, 0, true}));
+  EXPECT_DOUBLE_EQ(baseline[0], 0.95);
+  // Held there: not new use
+  EXPECT_FALSE(input_lock::controller_used(baseline, {{0.95, 0.5, 0.0}, 0, true}));
+  // Let go
+  EXPECT_TRUE(input_lock::controller_used(baseline, {{0.5, 0.5, 0.0}, 0, true}));
+  // A button or the d-pad always counts
+  EXPECT_TRUE(input_lock::controller_used(baseline, {{0.5, 0.5, 0.0}, 1, true}));
+  EXPECT_TRUE(input_lock::controller_used(baseline, {{0.5, 0.5, 0.0}, 0, false}));
+  // A pad with only buttons
+  std::vector<double> none;
+  EXPECT_FALSE(input_lock::controller_used(none, {{}, 0, true}));
+  EXPECT_TRUE(input_lock::controller_used(none, {{}, 2, true}));
+}

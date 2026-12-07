@@ -9,7 +9,9 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace tessera::input_lock {
 
@@ -32,6 +34,38 @@ namespace tessera::input_lock {
    * @return false for injected input and the host's own virtual keyboard and mouse (libvirtualhid, VID 1209 PID 0002/0003).
    */
   bool is_physical_input(bool has_device, std::string_view device_name);
+
+  /**
+   * @brief Phase 5 (decision 9): the host's own virtual devices, recognised by the device tree they belong to.
+   * @param tree The device's instance ID and hardware IDs, then its parent's, up to the root (any case).
+   * @return true if any of them is ViGEmBus's or libvirtualhid's, or libvirtualhid's keyboard or mouse.
+   */
+  bool is_virtual_device_tree(const std::vector<std::string> &tree);
+
+  /**
+   * @brief The device instance ID (`HID\VID_045E&PID_02FF&IG_00\3&2b3a3f0&0&0000`) behind a device interface path
+   *        (`\?\HID#VID_045E&PID_02FF&IG_00#3&2b3a3f0&0&0000#{4d1e55b2-...}`), as Raw Input names devices.
+   * @return Empty if the path doesn't have that form.
+   */
+  std::string instance_id_from_interface(std::string_view interface_path);
+
+  /// One report of a game controller, normalised.
+  struct controller_report_t {
+    std::vector<double> axes;  ///< Each axis from 0 to 1 over its logical range (sticks rest near 0.5).
+    std::size_t buttons_down = 0;  ///< Buttons pressed.
+    bool hat_neutral = true;  ///< The hat switch (d-pad) points nowhere.
+  };
+
+  /// How far an axis must move, as a share of its range, to count (stick drift and noise stay below it).
+  constexpr double controller_dead_zone = 0.2;
+
+  /**
+   * @brief Phase 5 (decision 9): a controller report counts as someone using the PC: a button is pressed, the hat
+   *        points somewhere, or an axis moved more than `dead_zone` since `baseline`.
+   * @param baseline The axes when the controller last counted (or first reported); set to the report's axes when this
+   *        returns true, or when its size doesn't match.
+   */
+  bool controller_used(std::vector<double> &baseline, const controller_report_t &report, double dead_zone = controller_dead_zone);
 
   /// Physical modifier keys held, as the keyboard hook saw them (it drops the events themselves while locked).
   struct modifiers_t {

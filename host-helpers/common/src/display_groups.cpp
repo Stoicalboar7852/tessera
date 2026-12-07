@@ -36,7 +36,11 @@ namespace tessera::groups {
   }  // namespace
 
   std::string client_label(std::string_view name, const std::vector<std::string> &used) {
-    const auto base = name.empty() ? std::string("Client") : cut_utf8(name, max_label_length);
+    auto base = name.empty() ? std::string("Client") : cut_utf8(name, max_label_length);
+    // The reply joins the names with '~' (TesseraNames)
+    std::ranges::replace_if(base, [](char c) {
+      return c == '~' || static_cast<unsigned char>(c) < 0x20 || c == 0x7F;
+    }, '-');
     if (std::ranges::find(used, base) == used.end()) {
       return base;
     }

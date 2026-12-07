@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <string>
 
 // local includes
@@ -50,6 +51,51 @@ namespace tessera::input_lock {
     return std::ranges::none_of(virtual_devices, [&name](std::string_view id) {
       return name.find(id) != std::string::npos;
     });
+  }
+
+  bool is_virtual_device_tree(const std::vector<std::string> &tree) {
+    // ViGEmBus: "Nefarius\ViGEmBus\Gen1"; libvirtualhid: "ROOT\LIBVIRTUALHID", "LIBVIRTUALHID_XBOX360"
+    constexpr std::array<std::string_view, 2> buses {"VIGEMBUS", "LIBVIRTUALHID"};
+    return std::ranges::any_of(tree, [&buses](const std::string &id) {
+      const auto name = upper(id);
+      return std::ranges::any_of(buses, [&name](std::string_view bus) {
+               return name.find(bus) != std::string::npos;
+             }) ||
+             std::ranges::any_of(virtual_devices, [&name](std::string_view device) {
+               return name.find(device) != std::string::npos;
+             });
+    });
+  }
+
+  std::string instance_id_from_interface(std::string_view interface_path) {
+    // "\\?\", or "\??\" as some Windows versions write it
+    if (!interface_path.starts_with("\\\\?\\") && !interface_path.starts_with("\\??\\")) {
+      return {};
+    }
+    auto rest = interface_path.substr(4);
+    // The interface class GUID ends it
+    const auto guid = rest.rfind("#{");
+    if (guid == std::string_view::npos || guid == 0) {
+      return {};
+    }
+    std::string id(rest.substr(0, guid));
+    std::ranges::replace(id, '#', '\\');
+    return id;
+  }
+
+  bool controller_used(std::vector<double> &baseline, const controller_report_t &report, double dead_zone) {
+    if (baseline.size() != report.axes.size()) {
+      baseline = report.axes;
+      return report.buttons_down > 0 || !report.hat_neutral;
+    }
+    bool used = report.buttons_down > 0 || !report.hat_neutral;
+    for (std::size_t i = 0; !used && i < report.axes.size(); ++i) {
+      used = std::abs(report.axes[i] - baseline[i]) > dead_zone;
+    }
+    if (used) {
+      baseline = report.axes;
+    }
+    return used;
   }
 
   key_verdict_e filter_key(modifiers_t &held, std::uint32_t vk, bool down, bool injected) {

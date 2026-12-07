@@ -56,9 +56,19 @@
 /* /launch and /resume reply elements (host -> client). */
 #define TESSERA_LAUNCH_STREAMS "TesseraStreams"
 #define TESSERA_LAUNCH_REASON "TesseraReason"
-/* Phase 4: "on", "off" or why not ("local-user", "no-output", "not-allowed", "virtual-hid", "failed"). */
+/* Phase 4: "on", "off" or why not ("local-user", "no-output", "not-allowed", "virtual-hid", "failed", and from
+ * Phase 5 "joined"). */
 #define TESSERA_LAUNCH_BLANK "TesseraBlank"
 #define TESSERA_LAUNCH_LOCK "TesseraLock"
+/* Phase 5: the client's role, why it joined (only when joined), and the Windows names of its displays in stream
+ * order, joined by TESSERA_DISPLAY_ENTRY_SEPARATOR (protocol/multistream.md section 2b). */
+#define TESSERA_LAUNCH_ROLE "TesseraRole"
+#define TESSERA_LAUNCH_JOIN_REASON "TesseraJoinReason"
+#define TESSERA_LAUNCH_NAMES "TesseraNames"
+#define TESSERA_ROLE_PRIMARY "primary"
+#define TESSERA_ROLE_JOINED "joined"
+#define TESSERA_JOIN_REASON_CLIENTS "clients"
+#define TESSERA_JOIN_REASON_LOCAL_USER "local-user"
 
 /* RTSP. */
 #define TESSERA_SDP_STREAMS "x-tessera.streams"
@@ -88,8 +98,8 @@ enum tessera_reason_e {
   TESSERA_REASON_UNSUPPORTED = 9,  /**< The host's encoder or capture method can't run several streams. */
   TESSERA_REASON_DECODER_FAILED = 10,  /**< Client side only: the stream's decoder couldn't start. */
   TESSERA_REASON_NO_VIDEO = 11,  /**< Client side only: the stream received no (complete) video. */
-  TESSERA_REASON_SHARED = 12,  /**< Another client is streaming: this session shows that client's displays, at most
-                                    as many as it has (launch reply only, even when every requested stream runs). */
+  TESSERA_REASON_SHARED = 12,  /**< Phase 3 hosts only: another client is streaming, so this session shows that
+                                    client's displays. Phase 5 hosts give every client its own and don't send it. */
 };
 
 #define TESSERA_REASON_TOKENS \

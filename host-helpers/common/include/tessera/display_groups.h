@@ -25,8 +25,8 @@ namespace tessera::groups {
   constexpr std::size_t max_label_length = 24;
 
   /**
-   * @brief The label for a client's displays: its pairing name, cut to max_label_length ("Client" if empty), followed
-   *        by " 2", " 3", … if a connected client already uses that label.
+   * @brief The label for a client's displays: its pairing name, cut to max_label_length ("Client" if empty), with
+   *        '~' and control characters as '-', followed by " 2", " 3", … if a connected client already uses that label.
    * @param name The name given at pairing.
    * @param used The labels of the other connected clients.
    */

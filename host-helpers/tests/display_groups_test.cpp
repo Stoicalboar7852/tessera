@@ -24,6 +24,7 @@ TEST(DisplayGroups, ClientLabel) {
   EXPECT_EQ(client_label("Mac", {"Mac 2"}), "Mac");
   EXPECT_EQ(client_label("", {}), "Client");
   EXPECT_EQ(client_label("", {"Client"}), "Client 2");
+  EXPECT_EQ(client_label("a~b	c", {}), "a-b-c");
 
   // Cut to 24 bytes, never inside a character
   EXPECT_EQ(client_label("abcdefghijklmnopqrstuvwxyz", {}), "abcdefghijklmnopqrstuvwx");
