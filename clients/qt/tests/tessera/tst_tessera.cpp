@@ -633,6 +633,24 @@ private slots:
         // A token this client doesn't know
         warnings = hostControlWarnings(QStringLiteral("<root><TesseraLock>busy</TesseraLock></root>"));
         QCOMPARE(warnings, QStringList{QStringLiteral("The host's keyboard and mouse stay unlocked: the host couldn't (busy).")});
+
+        // Phase 5: the primary client hears nothing more; a joined one learns its display names first
+        QVERIFY(hostControlWarnings(QStringLiteral("<root><TesseraBlank>on</TesseraBlank><TesseraLock>off</TesseraLock>"
+                                                   "<TesseraRole>primary</TesseraRole><TesseraNames>mac-1~mac-2</TesseraNames></root>")).isEmpty());
+        warnings = hostControlWarnings(QStringLiteral(
+                "<root><TesseraBlank>joined</TesseraBlank><TesseraLock>off</TesseraLock><TesseraRole>joined</TesseraRole>"
+                "<TesseraJoinReason>clients</TesseraJoinReason><TesseraNames>A&amp;B&apos;s Mac-1~A&amp;B&apos;s Mac-2</TesseraNames>"
+                "<TesseraStreams>2</TesseraStreams></root>"));
+        QCOMPARE(warnings, (QStringList{QStringLiteral("Joined beside another client: your displays are A&B's Mac-1, A&B's Mac-2."),
+                                        QStringLiteral("The host's monitors stay on: only the client that was there first can.")}));
+        warnings = hostControlWarnings(QStringLiteral(
+                "<root><TesseraBlank>off</TesseraBlank><TesseraLock>off</TesseraLock><TesseraRole>joined</TesseraRole>"
+                "<TesseraJoinReason>local-user</TesseraJoinReason><TesseraNames>ipad-1</TesseraNames></root>"));
+        QCOMPARE(warnings, QStringList{QStringLiteral("Someone is using the PC: your displays were added beside theirs (ipad-1).")});
+        // Without the display driver a joined client streams the main display
+        warnings = hostControlWarnings(QStringLiteral("<root><TesseraRole>joined</TesseraRole>"
+                                                      "<TesseraJoinReason>clients</TesseraJoinReason></root>"));
+        QCOMPARE(warnings, QStringList{QStringLiteral("Joined beside another client: streaming the PC's main display.")});
         QSettings().clear();
     }
 

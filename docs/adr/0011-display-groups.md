@@ -31,6 +31,10 @@ be undone by whichever set changed the layout last.
   goes, the journaled layout comes back as today.
 - **Crashes** are unchanged: the driver removes the monitors of a closed handle, and the watchdog restores the
   journaled layout.
+- **A client's quit is its own** (added while building Phase 5): a client that ends its stream says so also in a
+  single-stream session when the host gives roles (`LiTesseraSetSignalQuit`), since it may have a display of its own;
+  and a client's `/cancel` (Moonlight's "Quit app") while other clients stream ends only its own stream and removes
+  its group instead of quitting the app for everybody (protocol/multistream.md section 7).
 
 ## Consequences
 

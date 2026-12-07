@@ -72,6 +72,12 @@ int LiTesseraConfigure(const TESSERA_DISPLAY* displays, int count,
 // Back to a plain single-stream client.
 void LiTesseraReset(void);
 
+// Phase 5: also tell the host when the user ends a single-stream session (TESSERA_DISCONNECT_QUIT), as a multistream
+// session always does. For a host whose launch reply had TesseraRole: there a single-stream session may have a virtual
+// display of its own (protocol/multistream.md sections 2b and 7). Call before LiStartConnection(); it stays until
+// changed (LiTesseraReset() doesn't change it), so set it for every connection.
+void LiTesseraSetSignalQuit(bool enabled);
+
 // Streams in the current connection: 1 until the host has accepted more (after LiStartConnection() returns).
 int LiTesseraGetStreamCount(void);
 

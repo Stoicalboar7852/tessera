@@ -13,6 +13,7 @@ TESSERA_STREAM_SLOT TesseraStreams[TESSERA_MAX_STREAMS];
 
 static int configuredCount; // displays given to LiTesseraConfigure(), 0 if not configured
 static int streamCount = 1; // streams in the current connection
+static bool signalQuit; // Phase 5: tell the host when the user ends a single-stream session too
 static TESSERA_CALLBACKS tesseraCallbacks;
 
 static const TESSERA_VIDEO_INSTANCE_OPS* const videoOps[TESSERA_MAX_STREAMS] = {
@@ -217,6 +218,10 @@ int LiTesseraConfigure(const TESSERA_DISPLAY* displays, int count,
     }
     configuredCount = count;
     return 0;
+}
+
+void LiTesseraSetSignalQuit(bool enabled) {
+    signalQuit = enabled;
 }
 
 void LiTesseraReset(void) {
@@ -560,7 +565,7 @@ int tesseraGetStreamCountInternal(void) {
 }
 
 uint32_t tesseraDisconnectData(void) {
-    // Only a multistream session has displays on the host to remove; stopControlStream() runs before
-    // tesseraDestroyVideoStreams() resets the count
-    return streamCount > 1 ? TESSERA_DISCONNECT_QUIT : 0;
+    // A multistream session has displays on the host to remove, and on a Phase 5 host a single-stream session may
+    // too; stopControlStream() runs before tesseraDestroyVideoStreams() resets the count
+    return (streamCount > 1 || signalQuit) ? TESSERA_DISCONNECT_QUIT : 0;
 }

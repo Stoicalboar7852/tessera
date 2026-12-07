@@ -21,7 +21,8 @@ namespace {
       "  mstream-client pair   --host H --pin NNNN [--identity DIR] [--name NAME]\n"
       "  mstream-client stream --host H [--identity DIR] [--app Desktop] [--displays WxH@R[h],...] [--legacy]\n"
       "                        [--h264] [--bitrate KBPS] [--seconds N] [--dump-seconds N] [--mouse-test]\n"
-      "                        [--blank 0|1] [--lock 0|1] --out DIR\n"
+      "                        [--blank 0|1] [--lock 0|1] [--expect-role primary|joined] [--relative-test]\n"
+      "                        [--end cancel|quit|lost] --out DIR\n"
       "R is the refresh rate in Hz (59.94 allowed); a trailing 'h' makes the display HDR. Display 0 is the primary.\n"
       "stream writes report.json, common-c.log and stream<n>.h264/.h265 (the first seconds of each stream) to DIR.\n";
   }
@@ -123,6 +124,26 @@ int main(int argc, char **argv) {
         return 2;
       }
       (arg == "--blank" ? options.blank : options.lock) = value;
+    } else if (arg == "--expect-role") {
+      options.expect_role = next();
+      if (options.expect_role != "primary" && options.expect_role != "joined") {
+        usage();
+        return 2;
+      }
+    } else if (arg == "--relative-test") {
+      options.relative_test = true;
+    } else if (arg == "--end") {
+      const std::string value = next();
+      if (value == "cancel") {
+        options.end = mstream::end_e::cancel;
+      } else if (value == "quit") {
+        options.end = mstream::end_e::quit;
+      } else if (value == "lost") {
+        options.end = mstream::end_e::lost;
+      } else {
+        usage();
+        return 2;
+      }
     } else if (arg == "--out") {
       options.out_dir = next();
     } else {

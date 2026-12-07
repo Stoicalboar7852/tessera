@@ -24,6 +24,13 @@ namespace mstream {
     bool hdr = false;
   };
 
+  /// How the session ends.
+  enum class end_e {
+    cancel,  ///< Disconnect, then /cancel (quits the app unless other clients stream; Phase 5).
+    quit,  ///< Disconnect saying the user ended the stream (TESSERA_DISCONNECT_QUIT); the app keeps running.
+    lost,  ///< Vanish without a disconnect, as a lost connection: the report is written and the process ends.
+  };
+
   struct session_options_t {
     std::string host;
     std::string app = "Desktop";
@@ -36,6 +43,9 @@ namespace mstream {
     bool mouse_test = false;  ///< Move the mouse to the centre of each stream and read the host cursor back.
     std::string blank;  ///< Phase 4: "0" or "1" asks the host to turn its monitors off; empty doesn't say.
     std::string lock;  ///< Phase 4: "0" or "1" asks the host to lock its keyboard and mouse; empty doesn't say.
+    std::string expect_role;  ///< Phase 5: "primary" or "joined"; another role in the reply is an error. Empty: not checked.
+    bool relative_test = false;  ///< Phase 5: relative mouse moves far in each direction, reading the host cursor back.
+    end_e end = end_e::cancel;
     std::string out_dir;
   };
 

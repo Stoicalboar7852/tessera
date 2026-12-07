@@ -1691,12 +1691,16 @@ bool Session::startConnectionAsync()
         return false;
     }
 
-    // [fork] Tessera: how many streams the host accepted, and (Phase 4) what it didn't do about its monitors and input
+    // [fork] Tessera: how many streams the host accepted, (Phase 5) the role it gave this client, and (Phase 4) what it
+    // didn't do about its monitors and input
     if (m_Tessera != nullptr) {
         m_Tessera->readLaunchResponse(tesseraResponse);
     }
     // (Moonlight's launch warnings were shown before the launch, so these go over the stream once it runs)
     m_TesseraHostWarnings = tessera::hostControlWarnings(tesseraResponse);
+    // Phase 5: a host that gives roles may have a display for this session even with one stream; tell it when the user
+    // ends the stream, so the display goes at once
+    LiTesseraSetSignalQuit(tesseraResponse.contains(QLatin1String("<" TESSERA_LAUNCH_ROLE ">")));
     for (const QString& warning : std::as_const(m_TesseraHostWarnings)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Tessera: %s", qPrintable(warning));
     }
@@ -1992,7 +1996,8 @@ void Session::exec()
     if (m_Tessera != nullptr) {
         m_Tessera->createWindows(iconSurface, m_IsFullScreen);
     }
-    // [fork] Tessera: Phase 4, what the host didn't do about its monitors and input, below any message above
+    // [fork] Tessera: Phase 5, joined beside another client, and Phase 4, what the host didn't do about its monitors and
+    // input, below any message above
     if (!m_TesseraHostWarnings.isEmpty()) {
         m_TesseraStatus.show(m_TesseraHostWarnings.join(QLatin1Char('\n')), true);
     }

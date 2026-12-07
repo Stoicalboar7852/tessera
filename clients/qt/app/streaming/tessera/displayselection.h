@@ -102,8 +102,10 @@ int planBitrateKbps(const DisplayPlan& plan);
 // Phase 4: the launch arguments with the user's choices about the host's monitors and input ("&tmsblank=..&tmslock=..")
 QString hostControlArguments(const DisplaySettings& settings);
 
-// Phase 4: what the host didn't do of what was asked, from its launch reply (TesseraBlank, TesseraLock), as messages
-// for the user. Empty if it did everything, or if it doesn't know the arguments.
+// What the user should know from the host's launch reply, as messages: Phase 5, that this client joined beside
+// another one or the local user, with its display names (TesseraRole, TesseraJoinReason, TesseraNames); Phase 4, what
+// the host didn't do of what was asked (TesseraBlank, TesseraLock). Empty if there is nothing to say, or if the host
+// doesn't know the arguments.
 QStringList hostControlWarnings(const QString& launchResponse);
 
 // The "Displays" settings section (gui/TesseraDisplays.qml), registered as the QML singleton TesseraDisplaySettings.

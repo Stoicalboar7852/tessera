@@ -28,6 +28,8 @@ extern "C" {
 // local includes
 #include "session.h"
 
+using namespace std::literals;
+
 namespace mstream {
 
   namespace {
@@ -283,7 +285,12 @@ namespace mstream {
     config.colorSpace = COLORSPACE_REC_709;
     config.colorRange = COLOR_RANGE_LIMITED;
 
-    std::string launch = "/launch" + query_base + "&appid=" + *app + "&mode=" + std::to_string(primary.width) + 'x' + std::to_string(primary.height) + 'x' + std::to_string(fps) +
+    // Another client may already run the app: join its session as Moonlight does (/launch would be refused)
+    const auto current_game = xml_value(*serverinfo, "currentgame").value_or("0");
+    const bool resume = !current_game.empty() && current_game != "0";
+    report["launch"]["resumed"] = resume;
+
+    std::string launch = (resume ? "/resume"s : "/launch"s) + query_base + "&appid=" + *app + "&mode=" + std::to_string(primary.width) + 'x' + std::to_string(primary.height) + 'x' + std::to_string(fps) +
                          "&additionalStates=1&sops=0&rikey=" + to_hex(std::string_view(config.remoteInputAesKey, 16)) + "&rikeyid=" + std::to_string(rikeyid) +
                          "&localAudioPlayMode=0&surroundAudioInfo=196610&remoteControllersBitmap=0&gcmap=0" + LiGetLaunchUrlQueryParameters();
 
@@ -317,6 +324,19 @@ namespace mstream {
     report["launch"]["reason"] = xml_value(*launch_reply, TESSERA_LAUNCH_REASON).value_or("");
     report["launch"]["blank"] = xml_value(*launch_reply, TESSERA_LAUNCH_BLANK).value_or("");
     report["launch"]["lock"] = xml_value(*launch_reply, TESSERA_LAUNCH_LOCK).value_or("");
+    // Phase 5: the role the host gave this client, and the names of its displays
+    const auto role = xml_value(*launch_reply, TESSERA_LAUNCH_ROLE).value_or("");
+    report["launch"]["role"] = role;
+    report["launch"]["join_reason"] = xml_value(*launch_reply, TESSERA_LAUNCH_JOIN_REASON).value_or("");
+    report["launch"]["names"] = nlohmann::json::array();
+    const auto names = xml_value(*launch_reply, TESSERA_LAUNCH_NAMES).value_or("");
+    for (std::size_t start = 0; start < names.size();) {
+      const auto end = std::min(names.find(TESSERA_DISPLAY_ENTRY_SEPARATOR, start), names.size());
+      report["launch"]["names"].push_back(names.substr(start, end - start));
+      start = end + 1;
+    }
+    // As the Qt client: a host that gives roles may have a display for a single-stream session too
+    LiTesseraSetSignalQuit(!role.empty() || options.end == end_e::quit);
     const auto session_url = xml_value(*launch_reply, "sessionUrl0").value_or("");
 
     SERVER_INFORMATION server;
@@ -358,6 +378,30 @@ namespace mstream {
         report["mouse"].push_back({{"stream", i}, {"cursor", {cursor.x, cursor.y}}});
       }
     }
+    if (options.relative_test) {
+      // Phase 5: from stream 0's centre, far in each direction with relative moves (as a game or captured mouse
+      // sends them); with tessera_input_policy = confined a joined client's cursor stays on its own displays
+      std::this_thread::sleep_for(std::chrono::seconds(options.mouse_test ? 1 : 5));
+      const auto &d = options.displays.front();
+      const std::array<std::pair<const char *, std::pair<short, short>>, 4> directions {{{"left", {-400, 0}}, {"right", {400, 0}}, {"up", {0, -400}}, {"down", {0, 400}}}};
+      for (const auto &[name, step] : directions) {
+        LiTesseraSendMousePosition(0, static_cast<short>(d.width / 2), static_cast<short>(d.height / 2), static_cast<short>(d.width), static_cast<short>(d.height));
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        POINT start {};
+        GetCursorPos(&start);
+        for (int i = 0; i < 40; ++i) {
+          LiSendMouseMoveEvent(step.first, step.second);
+          std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        // A last small step back the other way: pointer acceleration may have carried the cursor a little past an
+        // edge, and the host brings it back with the next movement
+        LiSendMouseMoveEvent(static_cast<short>(-step.first / 400), static_cast<short>(-step.second / 400));
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        POINT cursor {};
+        GetCursorPos(&cursor);
+        report["relative"].push_back({{"direction", name}, {"start", {start.x, start.y}}, {"cursor", {cursor.x, cursor.y}}});
+      }
+    }
     while (std::chrono::steady_clock::now() < deadline && !session.has_terminated) {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
@@ -373,8 +417,13 @@ namespace mstream {
       }
     }
 
-    LiStopConnection();
-    http_get(options.host, https_port, true, "/cancel" + query_base, identity, 10000);
+    if (options.end != end_e::lost) {
+      LiStopConnection();
+    }
+    if (options.end == end_e::cancel) {
+      http_get(options.host, https_port, true, "/cancel" + query_base, identity, 10000);
+    }
+    report["ended"] = options.end == end_e::cancel ? "cancel" : options.end == end_e::quit ? "quit" : "lost";
     const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - session.start).count();
 
     for (int i = 0; i < streams; ++i) {
@@ -394,6 +443,17 @@ namespace mstream {
     if (session.has_terminated) {
       report["terminated"] = session.terminated.load();
     }
+    if (!options.expect_role.empty() && report["launch"]["role"] != options.expect_role && !report.contains("error")) {
+      report["error"] = "expected role '" + options.expect_role + "', the host said '" + report["launch"]["role"].get<std::string>() + "'";
+    }
+    if (options.end == end_e::lost) {
+      // The connection is still up and its threads use the session state: the report is written here and the
+      // process ends without a disconnect, as if the network went away
+      std::ofstream((session.out_dir / "report.json").string()) << report.dump(2) << '\n';
+      std::fflush(session.log);
+      TerminateProcess(GetCurrentProcess(), report.contains("error") ? 1 : 0);
+    }
+    LiTesseraSetSignalQuit(false);
     LiTesseraReset();
     close_log();
     return report;

@@ -277,9 +277,22 @@ QStringList hostControlWarnings(const QString& launchResponse)
             return QString();
         }
         const int end = launchResponse.indexOf(QLatin1Char('<'), start + open.size());
-        return end < 0 ? QString() : launchResponse.mid(start + open.size(), end - start - open.size()).trimmed();
+        if (end < 0) {
+            return QString();
+        }
+        // Display names come from pairing names, which the host's XML escapes
+        QString value = launchResponse.mid(start + open.size(), end - start - open.size()).trimmed();
+        value.replace(QLatin1String("&lt;"), QLatin1String("<"))
+             .replace(QLatin1String("&gt;"), QLatin1String(">"))
+             .replace(QLatin1String("&quot;"), QLatin1String("\""))
+             .replace(QLatin1String("&apos;"), QLatin1String("'"))
+             .replace(QLatin1String("&amp;"), QLatin1String("&"));
+        return value;
     };
     const auto reason = [](const QString& token) {
+        if (token == QLatin1String(TESSERA_ROLE_JOINED)) {
+            return QObject::tr("only the client that was there first can");
+        }
         if (token == QLatin1String("local-user")) {
             return QObject::tr("someone used the PC in the last few minutes (lock it with Win+L to skip the wait)");
         }
@@ -299,6 +312,23 @@ QStringList hostControlWarnings(const QString& launchResponse)
     };
 
     QStringList warnings;
+
+    // Phase 5: joined beside another client or the local user, on displays of its own
+    if (element(TESSERA_LAUNCH_ROLE) == QLatin1String(TESSERA_ROLE_JOINED)) {
+        const QStringList names = element(TESSERA_LAUNCH_NAMES).split(QLatin1Char(TESSERA_DISPLAY_ENTRY_SEPARATOR),
+                                                                      Qt::SkipEmptyParts);
+        const bool localUser = element(TESSERA_LAUNCH_JOIN_REASON) == QLatin1String(TESSERA_JOIN_REASON_LOCAL_USER);
+        if (names.isEmpty()) {
+            warnings.append(localUser ? QObject::tr("Someone is using the PC: streaming its main display; nothing on it changes.")
+                                      : QObject::tr("Joined beside another client: streaming the PC's main display."));
+        }
+        else {
+            const QString list = names.join(QLatin1String(", "));
+            warnings.append(localUser ? QObject::tr("Someone is using the PC: your displays were added beside theirs (%1).").arg(list)
+                                      : QObject::tr("Joined beside another client: your displays are %1.").arg(list));
+        }
+    }
+
     const QString blank = element(TESSERA_LAUNCH_BLANK);
     if (!blank.isEmpty() && blank != QLatin1String("on") && blank != QLatin1String("off")) {
         warnings.append(QObject::tr("The host's monitors stay on: %1.").arg(reason(blank)));

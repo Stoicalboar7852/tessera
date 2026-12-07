@@ -116,6 +116,9 @@ clients:
 - `TESSERA_MULTISTREAM_VERSION` stays 1: old clients ignore the new elements; an old client that joins simply gets
   its own displays.
 
+Added while building (ADR 0011): a client signals its quit also in a single-stream session on a host that gives
+roles, and `/cancel` while other clients stream ends only the requesting client's stream (section 7).
+
 ## Components
 
 - `host-helpers/common`: `session_arbiter.h/.cpp` (decision 1, 10), `display_names` (decision 6), the layout of

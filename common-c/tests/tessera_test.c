@@ -186,6 +186,12 @@ static void testNegotiatesStreamsFromDescribe(void) {
 
     // Ending a single-stream session disconnects as upstream does
     CHECK(tesseraDisconnectData() == 0);
+    // Unless the host has displays for single-stream sessions too (Phase 5), and LiTesseraReset() leaves that alone
+    LiTesseraSetSignalQuit(true);
+    LiTesseraReset();
+    CHECK(tesseraDisconnectData() == TESSERA_DISCONNECT_QUIT);
+    LiTesseraSetSignalQuit(false);
+    CHECK(tesseraDisconnectData() == 0);
 
     // Two configured, four offered: two, stream 0 is encrypted too, and the bitrate is split
     configureTwoDisplays(false);

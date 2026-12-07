@@ -47,25 +47,22 @@ The host validates the whole list before it acts. If the list is invalid, the cl
 host can't create displays, the session runs with one stream (today's behaviour) and the reply says why.
 
 **Reply:** the launch/resume XML adds `TesseraStreams` (k, the streams this session will have, ≥ 1) and, when k is
-less than the list's length or the displays are shared, `TesseraReason` (a token: `host-limit`, `encoder-limit`,
-`not-permitted`, `no-display-driver`, `display-failed`, `invalid-request`, `unsupported`, `shared-displays`).
+less than the list's length, `TesseraReason` (a token: `host-limit`, `encoder-limit`, `not-permitted`,
+`no-display-driver`, `display-failed`, `invalid-request`, `unsupported`). Phase 3 hosts may also send
+`shared-displays` (another session's displays were shared); clients keep understanding it.
 
 **Host behaviour:**
 - One virtual display per accepted entry, added in one request.
 - The monitor ID is the first 16 bytes of SHA-256(`"tessera-monitor-v1"` ‖ client certificate PEM ‖ key bytes).
 - The physical size is derived from the DPI, and the name is `<client name>-<n>`.
-- The displays are arranged like the client's layout, to the right of the host's existing desktop, with entry 0 as
-  the primary. If the client's rectangles overlap or don't touch, they are placed left to right by x instead, top
-  edges aligned.
-- The host keeps one set of virtual displays at a time. A later launch or resume with a display list:
-  - **reuses** them if they were made for the same monitors and modes;
-  - **shares** them, unchanged, while another session is streaming. Display i serves stream i, for at most as many
-    streams as there are displays, and the reply carries `shared-displays` even when every requested stream runs.
-    Giving each client its own displays is planned (Phase 5);
-  - otherwise **replaces** them.
-- When the last stream ends and the app keeps running, the displays are removed at once if the client ended the
-  stream (section 7). If the connection was lost, they are removed after 60 seconds unless a client streams again.
-  They are also removed when the app exits or the session is cancelled.
+- The displays are arranged like the client's layout, with entry 0 as the primary client's main display (section
+  2b). If the client's rectangles overlap or don't touch, they are placed left to right by x instead, top edges
+  aligned.
+- Each client (its certificate) has its own displays (section 2b). A later launch or resume by the same client
+  **reuses** them if they were made for the same monitors and modes, and otherwise **replaces** only them.
+- When the client's stream ends and the app keeps running, its displays are removed at once if the client ended the
+  stream (section 7). If the connection was lost, they are removed after 60 seconds unless that client streams
+  again. All displays are also removed when the app exits or the session is cancelled.
 
 ## 2a. The host's monitors and input (`/launch`, `/resume`; Phase 4)
 
@@ -84,6 +81,7 @@ each `on`, `off`, or why the host doesn't do what was asked:
 | `not-allowed` | The host's setting is `never` |
 | `virtual-hid` | The host's keyboard and mouse are virtual HID devices, which the lock can't tell from real ones |
 | `failed` | Windows refused the change |
+| `joined` | The client joined beside another client or the local user (section 2b); only the primary client may |
 
 **Host behaviour** (docs/phase-4-design.md, ADR 0010):
 - Blanking with virtual displays happens in the same display change that adds them: only the session's displays stay
@@ -93,7 +91,52 @@ each `on`, `off`, or why the host doesn't do what was asked:
 - The lock drops physical keyboard and mouse input while a session streams; the client's input is injected and passes.
   Ctrl+Alt+Del always works, and Ctrl+Alt+Shift+F12 ends the lock and reaches the emergency hotkey. The lock ends as
   soon as no session streams.
-- A second client's choices change nothing while another client streams.
+- A joined client's choices change nothing (`joined`, section 2b).
+
+## 2b. Several clients (`/launch`, `/resume`; Phase 5)
+
+Several clients may stream from the host at once, each with its own virtual displays on the one desktop
+(docs/phase-5-design.md, ADR 0011). A client is known by its certificate.
+
+**Roles.** The host decides each arriving client's role, and it doesn't change while the client stays:
+- **primary**: the host was idle (no client streaming or waiting to return, nobody using the PC). It behaves as in
+  sections 2 and 2a: its stream 0 may become the main display, and it may turn the monitors off and lock the input.
+- **joined**: another client is there (`clients`), or someone used the PC in the last
+  `tessera_local_user_minutes` (`local-user`). It changes nothing that is there: no main display, monitors off or
+  lock (`joined`), none of Sunshine's own display settings, and the host's sound stays on the PC unless the host's
+  setting `tessera_join_audio` allows otherwise. It still receives the desktop's sound.
+
+When the primary client leaves, its displays go, the monitors come back and the lock ends; joined clients stay joined.
+
+**Displays.** Every joined client gets its own virtual displays: one per accepted entry of its display list, or one
+at its launch mode (`mode=`) when it sends no list or a list of one. Without the display driver, a joined client
+without a list gets the ordinary single stream of the main display (`no-display-driver`). The groups are placed in
+the order the clients arrived: the primary's as in section 2, each joined group beside everything before it
+(`tessera_join_placement`: `right`, the default, `left` or `below`). Every arrival or departure is one display
+change, during which every client's picture pauses for about a second. Before a client's displays go, the visible
+windows on them move to the main display.
+
+**Names.** Each display is named `<client name>-<n>`, n counting from 1, left to right (by x, then y) in the client's
+arrangement. The client name is its pairing name cut to 24 characters, with `~` and control characters replaced by
+`-`; if a connected client has the same name, the newcomer's becomes `<name> 2` (then 3, …).
+
+**Encoders.** All streams of all clients share the GPU's concurrent encoder sessions. A joined client gets the
+streams that are left (`encoder-limit`). If none are left, the host refuses the launch (HTTP 503 with a message).
+
+**Input.** With `tessera_input_policy` `shared` (the default) every client drives the one desktop. With `confined`, a
+joined client's relative mouse movement keeps the cursor on its own displays (absolute positions already do).
+Keyboard focus follows the window last clicked.
+
+**Reply:** when the request had a display list, `tmsblank` or `tmslock`, the launch/resume XML adds:
+
+| Element | Value |
+|---|---|
+| `TesseraRole` | `primary` or `joined` |
+| `TesseraJoinReason` | when joined: `clients` or `local-user` |
+| `TesseraNames` | the session's display names in stream order, joined by `~` (absent when it streams a host monitor) |
+
+`TESSERA_MULTISTREAM_VERSION` stays 1: older clients ignore these elements, and an older client that joins gets its
+own displays like any other.
 
 ## 3. RTSP
 
@@ -152,6 +195,12 @@ meaning stream 0. Keyboard, relative mouse, scroll, gamepads, touch and pen stay
 ## 7. Ending the stream
 
 When the user ends a multistream session (for example with Ctrl+Alt+Shift+Q), the client's ENet disconnect carries
-the data `TESSERA_DISCONNECT_QUIT` (`0x54510001`) instead of 0. The host then removes the session's virtual
-displays at once (section 2). A disconnect with any other data, or an ENet or ping timeout, counts as a lost
-connection. Upstream hosts ignore the disconnect data.
+the data `TESSERA_DISCONNECT_QUIT` (`0x54510001`) instead of 0. A client does the same in a single-stream session when
+the host's launch reply had `TesseraRole` (common-c: `LiTesseraSetSignalQuit`), since such a host may have given it
+a display of its own (section 2b). The host then removes that client's virtual displays at once (sections 2 and 2b).
+A disconnect with any other data, or an ENet or ping timeout, counts as a lost connection. Upstream hosts ignore the
+disconnect data.
+
+**Quitting the app** (`/cancel`): while other clients stream (or wait to return), a Phase 5 host ends only the
+requesting client's stream and removes its displays; the app keeps running for the others. Otherwise it quits the
+app and ends every stream, as upstream does.
