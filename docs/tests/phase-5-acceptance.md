@@ -34,9 +34,10 @@ Smart App Control blocks unsigned builds). Someone needs to be at the dev PC; pu
 
    Leave the window open; it shows the PC's address, the web UI's password, and asks for pairing PINs. This run also
    does Phase 4's B9 clean-up when it ends.
-4. **Install the Mac client:** a build from the Phase 5 commits (the client's last line in **Settings → Displays**
-   says `Tessera client build 0.0.0-ci.<n>+…`; the number is in the results table's first row). Install it as in
-   `docs/tests/phase-3-acceptance.md` section 3, steps 1–3.
+4. **Install the Mac client:** `ci.16` or above (`Moonlight-0.0.0-ci.16.dmg`; a copy is in
+   `D:\Remote streaming\stage\phase5\clients-ci16\client-qt-macos\`). Quit Moonlight (Cmd+Q), move
+   `/Applications/Tessera Moonlight.app` to the Bin, then install it as in `docs/tests/phase-3-acceptance.md`
+   section 3, steps 1–3. The last line of **Settings → Displays** then says `Tessera client build 0.0.0-ci.16+…`.
 5. **Pair both:** on the Mac and on the phone, add the dev PC (by its address if it doesn't show up), click it, and
    type the PIN into the host window with a name: `mac` for the Mac, `phone` for the phone.
 6. On the Mac, **Settings → Displays**: **All displays**, with **Turn off host monitors while streaming** and **Lock
